@@ -1,21 +1,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { api, ApiError } from "../api";
-import { date, distance, money, newId, quantity, reason } from "../format";
+import { date, distance, lotPrice, money, newId, quantity, reason } from "../format";
 import { t } from "../i18n";
 import { useSession } from "../session";
+import { PLACES, StatusBadge } from "../shared";
 import type { BatchItemResult, Match, MaterialRequirement, Me, Taxonomy, Unit } from "../types";
 
-const PLACES: Record<string, { key: string; lat: number; lon: number }[]> = {
-  DE: [
-    { key: "place.munich", lat: 48.1374, lon: 11.5755 },
-    { key: "place.nuremberg", lat: 49.4521, lon: 11.0767 },
-  ],
-  IN: [
-    { key: "place.mumbai_colaba", lat: 18.9067, lon: 72.8147 },
-    { key: "place.mumbai_bandra", lat: 19.0596, lon: 72.8295 },
-  ],
-};
 
 export function CharityPage() {
   const { me } = useSession();
@@ -95,16 +86,6 @@ export function CharityPage() {
   );
 }
 
-function StatusBadge({ status }: { status: string }) {
-  const tone =
-    status === "fulfilled" || status === "confirmed"
-      ? "badge-ok"
-      : status === "open" || status === "proposed"
-        ? ""
-        : "badge-wip";
-  return <span className={`badge ${tone}`}>{t(`status.${status}`)}</span>;
-}
-
 function Matches({
   requirement,
   onReserved,
@@ -113,13 +94,18 @@ function Matches({
   onReserved: () => Promise<void>;
 }) {
   const [matches, setMatches] = useState<Match[] | null>(null);
+  const [reserved, setReserved] = useState<Match[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setMatches(null);
     try {
-      const body = await api<{ matches: Match[] }>(`/v1/requirements/${requirement.id}/matches`);
-      setMatches(body.matches);
+      const [proposals, reservations] = await Promise.all([
+        api<{ matches: Match[] }>(`/v1/requirements/${requirement.id}/matches`),
+        api<{ matches: Match[] }>(`/v1/requirements/${requirement.id}/reservations`),
+      ]);
+      setMatches(proposals.matches);
+      setReserved(reservations.matches);
       setError(null);
     } catch (err) {
       setError(err instanceof ApiError ? err.detail : String(err));
@@ -144,6 +130,28 @@ function Matches({
         })}
         {requirement.needed_by ? ` · ${t("charity.needed_by", { date: date(requirement.needed_by) })}` : ""}
       </p>
+
+      {reserved.length > 0 && (
+        <div className="reserved">
+          <h3>{t("charity.reserved_heading")}</h3>
+          <ul className="list">
+            {reserved.map((m) => (
+              <li key={m.id} className="reserved-row">
+                <span className="row-title">
+                  {m.offer?.item_spec.description || t(`taxonomy.${m.offer?.item_spec.category}`)}
+                </span>
+                <span className="row-meta">
+                  {quantity(m.quantity_matched)} · {lotPrice(m.offer)}
+                </span>
+                <StatusBadge status={m.status} />
+              </li>
+            ))}
+          </ul>
+          {reserved.some((m) => m.status === "reserved") && (
+            <p className="hint">{t("charity.awaiting_dealer")}</p>
+          )}
+        </div>
+      )}
 
       {error && <p className="err">{error}</p>}
       {matches === null && !error && <p className="muted">{t("common.loading")}</p>}

@@ -1,5 +1,5 @@
 import { t } from "./i18n";
-import type { MatchReason, Money, Quantity, Unit } from "./types";
+import type { MatchReason, Money, Offer, Quantity, Unit } from "./types";
 
 const UNIT_LABEL: Record<Unit, string> = { m2: "m²", m3: "m³", kg: "kg", m: "m", pcs: "pcs", l: "l" };
 
@@ -15,6 +15,12 @@ export function money(m: Money | null | undefined): string {
   return new Intl.NumberFormat(undefined, { style: "currency", currency: m.currency }).format(
     m.amount_minor / 100,
   );
+}
+
+/** A price is for the whole listed lot, so say which lot — "€90.00 for 2,000 kg". */
+export function lotPrice(offer: Offer | null | undefined): string {
+  if (!offer?.price) return t("offer.donation");
+  return t("offer.price_for_lot", { price: money(offer.price), quantity: quantity(offer.quantity_available) });
 }
 
 export function distance(meters: number | null | undefined): string {

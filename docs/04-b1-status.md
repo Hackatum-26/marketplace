@@ -1,6 +1,6 @@
 # B1 — status update
 
-**As of 2026-11-28 19:45 (local time).** B1 = web app, database, auth, API.
+**As of 2026-11-28 21:30 (local time).** B1 = web app, database, auth, API.
 How it's built: [05-b1-architecture.md](05-b1-architecture.md). B2's side:
 [02-b2-implementation-status.md](02-b2-implementation-status.md).
 
@@ -12,9 +12,9 @@ Status: ✅ done and verified · 🟡 done, not yet verified in production ·
 | Gate | Time | State |
 |---|---|---|
 | Contract frozen | 16:30 | ✅ `contract/openapi.yaml` + `backend/app/schemas.py`, unchanged since |
-| Mock server for Team A | 17:30 | 🟡 all 7 endpoints answer with real data, but production is still behind Vercel Authentication, so Team A can't reach it yet |
-| Each product demos on its own | 03:00 | ⬜ API ready; the dealer and charity pages are the missing piece |
-| Full loop end to end | 06:00 | ⬜ needs Team A against production, plus the charity page to show it |
+| Mock server for Team A | 17:30 | 🟡 production serves the contract from Postgres; Team A can't reach it until Vercel Authentication is off |
+| Each product demos on its own | 03:00 | 🟡 both pages work end to end in a browser (locally, through the real login form); production needs the dashboard steps below |
+| Full loop end to end | 06:00 | ⬜ needs Team A against production |
 | Submit | 10:00 | ⬜ |
 
 ## Achieved goals
@@ -27,6 +27,8 @@ Status: ✅ done and verified · 🟡 done, not yet verified in production ·
 | 4 | Region table + `GET /v1/regions/{country}` | ✅ | `regions` seeded (DE, IN); endpoint reads `contract/regions/*.json` |
 | 7 | Real contract endpoints, incl. the changes cursor | ✅ | `SupabaseRepository` (`DATA_BACKEND=supabase`) passes B2's repository tests on real Postgres |
 | 8 | Seed data | ✅ | `supabase/seed.sql` generated from B2's fixtures: 16 offers (10 Mumbai area, 6 Munich area), 7 orgs, 2 regions. Applied to production. |
+| 5 | Dealer pages: new listing, my listings, confirm reservation | ✅ | `web/src/pages/Dealer.tsx`. A listing can be pre-filled from free text via B2's `POST /v1/intake:parse` |
+| 6 | Charity pages: requirements, ranked matches with reasons, reserve | ✅ | `web/src/pages/Charity.tsx`, including what was reserved from whom and whether the dealer confirmed |
 
 Beyond the roadmap:
 
@@ -42,10 +44,19 @@ Beyond the roadmap:
   the project's public keys (ES256 via JWKS), not the retired shared secret.
   `org_id` and `role` are read from `app_metadata`, which users can't edit
   themselves.
-- **Deploys work.** One Vercel project serves the API and the status page
-  using Vercel's zero-config FastAPI layout. `git push` to `main` deploys.
-  CI fails if the Vercel entrypoint breaks or `seed.sql` falls out of sync
-  with the fixtures.
+- **Deploys work.** One Vercel project serves the API and the React app
+  (Vite build, served by FastAPI's `app.frontend()`). `git push` to `main`
+  deploys. CI fails if the Vercel entrypoint breaks, the web app doesn't
+  type-check or build, or `seed.sql` falls out of sync with the fixtures.
+- **Login, hybrid.** A request with a Supabase token acts as that user's org;
+  a request with none acts as the demo charity, so Team A's tokenless app is
+  unaffected. A bad token is always 401 and never falls back. Tested with
+  genuinely signed ES256 tokens.
+- **Verified in a browser.** Headless Edge drove the two-sided loop through
+  the real login form: the dealer pre-fills a listing from text and publishes
+  it; the charity's 500 kg requirement ranks it first and reserves it; the
+  dealer confirms; the charity sees "Confirmed". Zero console errors. Only
+  Supabase Auth was a local stand-in, signing tokens the same way.
 - **Security fixes along the way:**
   - Signed-out visitors could read every active offer, pickup addresses
     included, because the project auto-grants new tables to the API roles.
@@ -64,17 +75,14 @@ In priority order. Gates first, then the pages.
 
 | # | Goal | State | Owner | Blocked on |
 |---|---|---|---|---|
-| 1 | Turn off **Vercel Authentication** for production | 👤 | Joseph | nothing. Until it's off, Team A's app gets a login redirect on every call. |
-| 2 | Set Vercel production env: `DATA_BACKEND=supabase`, `SUPABASE_DB_URL` (transaction pooler, port 6543) | 🟡 | Joseph | Not confirmed: protection stops me reading `/v1/health`. It should report `"data_backend": "supabase"`. |
-| 3 | Round-trip check on production: requirement → matches → reserve, persisted | ⬜ | Claude | 1, 2 |
-| 4 | **Charity page**: my requirements → ranked matches with reasons → reserve | ⬜ | B1 | needs `GET /v1/requirements` (repository side exists: `list_requirements`) |
-| 5 | **Dealer page**: new listing, my listings, confirm reservation | ⬜ | B1 | needs `GET`/`POST /v1/offers` and `POST /v1/matches/{id}/confirm` |
-| 6 | Tell Team A about the new endpoints | ⬜ | Joseph | 4, 5. They only add to the frozen contract, but the rule is to announce changes. |
-| 7 | Login in the browser (Supabase Auth), then `MOCK_MODE=false` | ⬜ | B1 | 4, 5. Users need an `org_members` row and `org_id`/`role` in `app_metadata`. |
-| 8 | Verify RLS with two real orgs signed in | ⬜ | B1 | 7 |
-
-The pages stay plain HTML/JS in `public/` with no build step, so the deploy
-setup doesn't change.
+| 1 | Turn off **Vercel Authentication** for production | 👤 | Joseph | nothing. Until it's off, Team A and the judges get a login redirect on every call. |
+| 2 | Vercel production env: add `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` (sign-in) | 👤 | Joseph | nothing. `data_backend: supabase` is already confirmed. |
+| 3 | Supabase: turn off "Allow new users to sign up" | 👤 | Joseph | nothing |
+| 4 | Create the demo accounts with `backend/scripts/create_demo_users.py` | 👤 | Joseph / Claude | the Supabase secret key in `backend/.env` (never in Vercel) |
+| 5 | Production smoke run: `python backend/scripts/smoke.py <url>` | ⬜ | Claude | 1 |
+| 6 | Sign in as a real dealer and charity on production; rehearse the demo | ⬜ | Joseph | 1–4 |
+| 7 | Tell Team A about the web-only endpoints (they don't need them) | ⬜ | Joseph | nothing. They only add to the frozen contract. |
+| 8 | `MOCK_MODE=false` once Team A signs in too | ⬜ | B1 | after the demo, or never for the hackathon |
 
 ## Dashboard settings worth checking
 
