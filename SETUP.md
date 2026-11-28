@@ -124,10 +124,12 @@ shared secret — it signs user tokens with a rotatable ES256 key instead.
 nothing to copy here. Only set `SUPABASE_JWKS_URL` /
 `SUPABASE_JWT_ISSUER` if a project is old enough to still be HS256.
 
-### 2. Anthropic API key (B2, ~2 min)
+### 2. Anthropic API key — skipped for now
 
-console.anthropic.com → API keys → `ANTHROPIC_API_KEY` in `api/.env`. Only the
-intake parser needs it; everything else runs without.
+Not needed yet. Leave `ANTHROPIC_API_KEY` unset locally and in Vercel. Only
+`app/intake/parser.py` uses it, and no endpoint calls the parser, so the API
+boots and serves normally without it. Add the key when the text/photo intake
+endpoint is wired up.
 
 ### 3. Deployment target — Vercel, one project (~5 min)
 
@@ -150,7 +152,6 @@ configure on that side.
    | Variable | Value |
    | -------- | ----- |
    | `MOCK_MODE` | `true` (keep this until `SupabaseRepository` is actually implemented) |
-   | `ANTHROPIC_API_KEY` | from step 2 below |
    | `SUPABASE_URL` | from step 1 above |
    | `SUPABASE_PUBLISHABLE_KEY` | from step 1 above |
    | `SUPABASE_SECRET_KEY` | from step 1 above |
@@ -199,7 +200,7 @@ frozen contract. Fill `MockRepository` from `contract/fixtures/` and B1's
 | # | Task | Blocked on |
 | - | ---- | ---------- |
 | 1 | `contract/taxonomy/taxonomy.v1.json` — 8 categories seeded, extend | nothing |
-| 2 | `app/intake/parser.py` — prompt + structured output written; fill `validate_against_taxonomy` | API key |
+| 2 | `app/intake/parser.py` — prompt + structured output written; fill `validate_against_taxonomy` | API key (deferred) |
 | 3 | `app/normalise.py` — conversion tables written, 3 functions to fill | nothing |
 | 4 | `app/matching/scoring.py` — haversine works and is tested; fill the 3 stubs | nothing |
 | 5 | Fixtures + unit tests (3 skipped tests are waiting) | 4 |
