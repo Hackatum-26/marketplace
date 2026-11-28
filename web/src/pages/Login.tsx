@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Link, Navigate, useNavigate } from "react-router";
+import { Link, Navigate, useLocation, useNavigate } from "react-router";
 
 import { t } from "../i18n";
 import { useSession } from "../session";
@@ -7,20 +7,22 @@ import { useSession } from "../session";
 export function LoginPage() {
   const { ready, me, canSignIn, signIn, continueAsDemo } = useSession();
   const navigate = useNavigate();
+  const location = useLocation();
+  const destination = location.state?.from === "/site" ? "/site" : "/";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   if (!ready) return <p className="loading">{t("common.loading")}</p>;
-  if (me) return <Navigate to="/" replace />;
+  if (me) return <Navigate to={destination} replace />;
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
     setError(null);
     try {
       await action();
-      navigate("/", { replace: true });
+      navigate(destination, { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {

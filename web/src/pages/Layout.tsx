@@ -21,6 +21,7 @@ export function Layout() {
           <span className="brand-name">{t("app.name")}</span>
           <nav>
             {isCharity && <NavLink to="/charity">{t("nav.charity")}</NavLink>}
+            {isCharity && <NavLink to="/site">{t("site.name")}</NavLink>}
             {isDealer && <NavLink to="/dealer">{t("nav.dealer")}</NavLink>}
           </nav>
         </div>

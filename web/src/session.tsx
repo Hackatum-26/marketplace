@@ -1,8 +1,9 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
-import { api, setAccessToken } from "./api";
+import { ApiError, api, setAccessToken } from "./api";
 import { t } from "./i18n";
+import { rememberSiteOwner, savedSiteOwner } from "./site/storage";
 import type { Me } from "./types";
 
 interface ClientConfig {
@@ -20,6 +21,7 @@ export interface SignUpProfile {
 
 interface Session {
   ready: boolean;
+  unavailable: boolean;
   me: Me | null;
   /** Sign-in is only possible when the server reports a Supabase project. */
   canSignIn: boolean;
@@ -38,26 +40,39 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [supabase, setSupabase] = useState<SupabaseClient | null>(null);
   const [me, setMe] = useState<Me | null>(null);
   const [ready, setReady] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
 
   const loadMe = useCallback(async (token: string | null) => {
     setAccessToken(token);
-    setMe(await api<Me>("/v1/me"));
+    const profile = await api<Me>("/v1/me");
+    const saved = savedSiteOwner();
+    if (saved && saved.orgId !== profile.org_id) rememberSiteOwner(null);
+    setMe(profile);
   }, []);
 
   useEffect(() => {
+    let active = true;
+    let initialized = false;
+    let initializing = false;
     let unsubscribe = () => {};
-    (async () => {
+
+    async function initialize() {
+      if (!active || initialized || initializing) return;
+      initializing = true;
       try {
         let signedIn = false;
         const config = await api<ClientConfig>("/v1/config");
+        if (!active) return;
         if (config.supabase_url && config.supabase_publishable_key) {
           const client = createClient(config.supabase_url, config.supabase_publishable_key);
           setSupabase(client);
           const { data } = await client.auth.getSession();
+          if (!active) return;
           if (data.session) {
             await loadMe(data.session.access_token);
             signedIn = true;
           }
+          if (!active) return;
           // Keeps the API token current as Supabase refreshes it.
           const sub = client.auth.onAuthStateChange((_event, session) => {
             setAccessToken(session?.access_token ?? null);
@@ -65,21 +80,46 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           unsubscribe = () => sub.data.subscription.unsubscribe();
         }
         // A real session always wins over the demo flag.
-        if (!signedIn && sessionStorage.getItem(DEMO_KEY)) {
+        const onSite = /^\/site\/?$/.test(location.pathname);
+        if (!signedIn && (sessionStorage.getItem(DEMO_KEY) || (onSite && savedSiteOwner()?.demo))) {
           await loadMe(null);
         }
-      } catch {
-        setMe(null);
+        if (!active) return;
+        initialized = true;
+        setUnavailable(false);
+      } catch (error) {
+        unsubscribe();
+        if (active) {
+          setMe(null);
+          const denied = error instanceof ApiError && (error.status === 401 || error.status === 403);
+          setUnavailable(!denied);
+        }
       } finally {
-        setReady(true);
+        initializing = false;
+        if (active) setReady(true);
       }
-    })();
-    return () => unsubscribe();
+    }
+
+    const retry = () => {
+      if (navigator.onLine && document.visibilityState === "visible") void initialize();
+    };
+    void initialize();
+    window.addEventListener("online", retry);
+    document.addEventListener("visibilitychange", retry);
+    const timer = window.setInterval(retry, 5000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("online", retry);
+      document.removeEventListener("visibilitychange", retry);
+      unsubscribe();
+    };
   }, [loadMe]);
 
   const value = useMemo<Session>(
     () => ({
       ready,
+      unavailable,
       me,
       canSignIn: supabase !== null,
       async signIn(email, password) {
@@ -120,13 +160,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         await loadMe(null);
       },
       async signOut() {
+        rememberSiteOwner(null);
         sessionStorage.removeItem(DEMO_KEY);
         if (supabase) await supabase.auth.signOut();
         setAccessToken(null);
         setMe(null);
       },
     }),
-    [ready, me, supabase, loadMe],
+    [ready, unavailable, me, supabase, loadMe],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

@@ -8,6 +8,7 @@ import { LandingPage } from "./pages/Landing";
 import { Layout } from "./pages/Layout";
 import { LoginPage } from "./pages/Login";
 import { OnboardingPage } from "./pages/Onboarding";
+import { SitePage } from "./pages/Site";
 import { SessionProvider } from "./session";
 import "./styles.css";
 
@@ -15,6 +16,7 @@ const router = createBrowserRouter([
   { path: "/login", element: <LoginPage /> },
   { path: "/", element: <LandingPage /> },
   { path: "/start", element: <OnboardingPage /> },
+  { path: "/site", element: <SitePage /> },
   {
     element: <Layout />,
     children: [
