@@ -7,8 +7,10 @@
 --   * quantities in SI units only
 --   * ids supplied by the client (Team A generates UUIDs offline)
 
-create extension if not exists "uuid-ossp";
-create extension if not exists postgis;
+-- Supabase keeps extensions out of public (spatial_ref_sys would otherwise be
+-- exposed through the Data API), and the migration role's search_path does
+-- not include `extensions` — hence the schema-qualified geography columns.
+create extension if not exists postgis with schema extensions;
 
 -- ---------------------------------------------------------------- enums
 
@@ -87,7 +89,7 @@ create table offers (
   price_amount_minor    bigint check (price_amount_minor >= 0),
   price_currency        char(3),
 
-  pickup_location       geography(point, 4326) not null,
+  pickup_location       extensions.geography(point, 4326) not null,
   available_from        timestamptz,
   available_until       timestamptz,
   status                offer_status not null default 'active',
@@ -128,7 +130,7 @@ create table requirements (
 
   needed_by           timestamptz,
   priority            smallint not null default 1 check (priority between 0 and 3),
-  location            geography(point, 4326),
+  location            extensions.geography(point, 4326),
   max_price_minor     bigint check (max_price_minor >= 0),
   max_price_currency  char(3),
 
@@ -258,11 +260,35 @@ create policy matches_write_requester on matches
 create policy changes_read_own on changes
   for select using (org_id = current_org_id());
 
+-- ---------------------------------------------------------------- grants
+
+-- Projects created after 2026-05-30 no longer auto-grant public tables to the
+-- API roles; without these every Data API call fails with 42501. Each grant
+-- mirrors what the policies above can actually allow — never a blanket
+-- `grant all on all tables`, which would re-expose anything added later.
+-- service_role bypasses RLS but not GRANTs, so the server needs its own.
+-- anon gets reference data only.
+
+grant select on regions to anon, authenticated;
+grant select on orgs, org_members to authenticated;
+grant select, insert, update, delete on offers, requirements to authenticated;
+grant select, update on matches to authenticated;
+grant select on changes to authenticated;
+
+grant select, insert, update, delete
+  on regions, orgs, org_members, offers, requirements, matches, changes
+  to service_role;
+grant usage on sequence changes_id_seq to service_role;
+
+grant execute on function current_org_id(), current_org_role()
+  to authenticated, service_role;
+
 -- ---------------------------------------------------------------- triggers
 
 create or replace function touch_updated_at()
 returns trigger
 language plpgsql
+set search_path = ''
 as $$
 begin
   new.updated_at := now();

@@ -11,6 +11,9 @@ venv/
 *.egg-info/
 uv.lock
 
+# Supabase CLI per-machine link state (pooler URL includes the db user)
+supabase/.temp/
+
 node_modules/
 .next/
 dist/

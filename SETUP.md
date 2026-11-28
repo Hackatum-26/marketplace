@@ -44,24 +44,53 @@ truth, both of you can re-apply the same migrations without re-pasting SQL
 by hand, and a future schema change is a new migration file + `db push`
 instead of another trip to the SQL Editor.
 
-1. supabase.com → New project. Region: **Frankfurt (eu-central-1)** —
-   Habitat for Humanity handles beneficiary/partner data, so EU hosting is
-   the default-correct call, and it's free to choose now vs. a migration
-   later.
-2. Database → Extensions → enable **postgis**. (One-time dashboard step —
-   the CLI doesn't manage extensions.)
+1. supabase.com → New project in an **EU region**. Habitat for Humanity
+   handles beneficiary/partner data, so EU hosting is the default-correct
+   call. The live project `vfognurnxbzikgekolsb` is in **Ireland
+   (eu-west-1)**. That satisfies EU residency, and there's no reason to move
+   it to Frankfurt.
+2. Data API settings → turn **off** "Automatically expose new tables". This
+   project was created with it on, which grants every new `public` table to
+   `anon` and `authenticated` with full read/write. Our migrations grant
+   exactly what each RLS policy needs; with the toggle on, every future table
+   gets the blanket grant again.
 3. The CLI is already installed. From the repo root:
 
    ```bash
-   supabase login                       # opens a browser to generate a token
-   supabase link --project-ref <ref>    # <ref> is in the project URL / Settings > General
-   supabase db push                     # applies supabase/migrations/0001_init.sql
+   supabase login                         # opens a browser to generate a token
+   supabase link --project-ref <ref>      # <ref> is in the project URL / Settings > General
+   supabase db push --remote --dry-run    # lists what would be applied, changes nothing
+   supabase db push --remote --yes        # applies supabase/migrations/*.sql in order
    ```
+
+   - `--remote` targets the linked project. Without it the CLI targets a
+     local Docker stack. `--linked` still works but is deprecated in CLI v3.
+   - `--yes` is required for any change to a hosted project. Supabase only
+     accepts it on the command line or as `SUPABASE_YES` exported in your
+     shell, never from a `.env` file.
+   - PostGIS is created by `0001_init.sql` in the `extensions` schema, so
+     there's no dashboard step for it. Always write the type as
+     `extensions.geography`, because the migration role's search path doesn't
+     include `extensions`.
 
    Both of you run `supabase link` once against the same project — it just
    points your local CLI at it, it doesn't create a second project. Whoever
    adds a migration later runs `db push` again; nobody edits the schema
-   through the SQL Editor from this point on.
+   through the SQL Editor from this point on. **Never edit a migration that
+   has already been pushed.** Add the next numbered file instead.
+
+   **Applied so far** (project `vfognurnxbzikgekolsb`):
+   - `0001_init.sql`: tables, enums, PostGIS, RLS
+   - `0002_tighten_api_access.sql`: RLS helpers moved to a non-exposed
+     `private` schema, policies scoped to named roles, grants reset to only
+     what policies allow. Signed-out visitors can read `regions` and nothing
+     else.
+
+   **Every new table needs its own grants** in the same migration that creates
+   it. Grant per role and per action, matching its policies. Never use
+   `grant ... on all tables in schema public`: that re-exposes everything.
+   After a push, `supabase db advisors --remote` should report no security
+   findings.
 4. Settings → **API Keys** (Supabase retired the old anon/service_role names
    — new projects show **publishable** and **secret** keys instead) → copy
    into `api/.env` (from `.env.example`):
@@ -74,7 +103,7 @@ instead of another trip to the SQL Editor.
    - No JWT secret to copy — see the auth note below.
 5. Seed ~30 offers around a German city (confirm which with the team —
    Munich was the placeholder, pick wherever Habitat Germany actually has a
-   presence). Write this as `supabase/migrations/0002_seed_de.sql` rather
+   presence). Write this as `supabase/migrations/0003_seed_de.sql` rather
    than pasting it into the dashboard, so it stays reproducible.
 
 **The one thing to get right:** `org_id` and `role` must land in the JWT's
@@ -153,13 +182,13 @@ the contract.
 
 | # | Task | Blocked on |
 | - | ---- | ---------- |
-| 1 | Supabase project + `supabase db push` | nothing — **do this first** |
+| 1 | Supabase project + schema | **done**: `0001` + `0002` applied; flip the auto-expose toggle |
 | 2 | Verify RLS: two orgs, confirm neither reads the other's requirements | 1 |
 | 3 | `SupabaseRepository` in `api/app/repository.py` — the stubs are there | 1 |
 | 4 | Web app build | nothing |
 | 5 | Dealer pages: new listing, my listings, confirm reservation | 4 |
 | 6 | Charity pages: requirements, ranked matches, reserve | 4 |
-| 7 | Seed offers as a migration (`0002_seed_de.sql`) | 1 |
+| 7 | Seed offers as a migration (`0003_seed_de.sql`) | 1 |
 
 The mock server Team A needs **already exists** — `MOCK_MODE=true` serves the
 frozen contract. Fill `MockRepository` from `contract/fixtures/` and B1's
