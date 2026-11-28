@@ -4,6 +4,40 @@ Marketplace side of **Doel**: a web app where dealers list surplus/offcut
 building material and charities/builders get matched to it. Pairs with the
 offline site app (Team A) via the shared `/v1` contract below.
 
+**Setup, task split, and deployment decisions: [SETUP.md](SETUP.md).**
+
+## Quick start
+
+```bash
+cd api
+uv venv --python 3.12
+uv pip install -e ".[dev]"
+.venv/Scripts/python -m pytest -q
+.venv/Scripts/python -m uvicorn app.main:app --reload   # :8000/docs
+```
+
+Defaults to `MOCK_MODE=true` — boots with no Supabase and no API keys. Routed
+endpoints with no logic yet return `501`.
+
+## Layout
+
+```
+contract/          frozen API contract — change only with Team A's knowledge
+  openapi.yaml     the /v1 spec
+  taxonomy/        versioned categories + per-country attributes
+  regions/         one config per country (IN, DE)
+api/app/
+  schemas.py       Pydantic mirror of openapi.yaml
+  auth.py          Supabase JWT -> Principal (org_id, role)
+  repository.py    Protocol + Mock/Supabase implementations
+  contract_store.py  loads taxonomy + region config
+  normalise.py     unit + currency conversion into SI/minor units
+  intake/parser.py   text/photo -> ItemSpec (B2)
+  matching/scoring.py  hard constraints + weighted score (B2)
+  routers/         one module per contract endpoint
+supabase/migrations/  schema, RLS policies, PostGIS indexes
+```
+
 ## Team
 
 - **B1 — web, data, API**: Supabase schema, auth, row-level security, REST

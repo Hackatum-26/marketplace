@@ -1,0 +1,13 @@
+{
+  "country_code": "DE",
+  "currency": "EUR",
+  "units": "metric",
+  "languages": ["de", "en"],
+  "default_locale": "de-DE",
+  "timezone": "Europe/Berlin",
+  "standards_provider": "DIN_EN",
+  "match_radius_m": 75000,
+  "taxonomy_version": "1.0.0",
+  "receipt_template": "receipt.de.v1",
+  "house_templates": []
+}

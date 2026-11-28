@@ -1,0 +1,126 @@
+{
+  "version": "1.0.0",
+  "categories": [
+    {
+      "key": "brick.clay.solid",
+      "label_key": "taxonomy.brick.clay.solid",
+      "unit": "pcs",
+      "parent": "brick",
+      "attributes": [
+        { "key": "length_mm", "type": "number", "unit": "mm", "required": true },
+        { "key": "width_mm", "type": "number", "unit": "mm", "required": true },
+        { "key": "height_mm", "type": "number", "unit": "mm", "required": true },
+        {
+          "key": "bis_class",
+          "type": "enum",
+          "enum_values": ["3.5", "5", "7.5", "10"],
+          "countries": ["IN"]
+        },
+        {
+          "key": "din_strength_class",
+          "type": "enum",
+          "enum_values": ["Mz12", "Mz20", "Mz28"],
+          "countries": ["DE"]
+        }
+      ]
+    },
+    {
+      "key": "cement.opc",
+      "label_key": "taxonomy.cement.opc",
+      "unit": "kg",
+      "parent": "cement",
+      "attributes": [
+        {
+          "key": "grade",
+          "type": "enum",
+          "enum_values": ["33", "43", "53"],
+          "countries": ["IN"],
+          "required": true
+        },
+        {
+          "key": "en197_class",
+          "type": "enum",
+          "enum_values": ["CEM-I-42.5", "CEM-II-32.5", "CEM-II-42.5"],
+          "countries": ["DE"]
+        },
+        { "key": "bag_kg", "type": "number", "unit": "kg" }
+      ]
+    },
+    {
+      "key": "steel.rebar",
+      "label_key": "taxonomy.steel.rebar",
+      "unit": "kg",
+      "parent": "steel",
+      "attributes": [
+        { "key": "diameter_mm", "type": "number", "unit": "mm", "required": true },
+        {
+          "key": "grade",
+          "type": "enum",
+          "enum_values": ["Fe415", "Fe500", "Fe550"],
+          "countries": ["IN"]
+        },
+        { "key": "length_m", "type": "number", "unit": "m" }
+      ]
+    },
+    {
+      "key": "aggregate.sand",
+      "label_key": "taxonomy.aggregate.sand",
+      "unit": "m3",
+      "parent": "aggregate",
+      "attributes": [
+        {
+          "key": "zone",
+          "type": "enum",
+          "enum_values": ["I", "II", "III", "IV"],
+          "countries": ["IN"]
+        },
+        { "key": "washed", "type": "boolean" }
+      ]
+    },
+    {
+      "key": "timber.plank",
+      "label_key": "taxonomy.timber.plank",
+      "unit": "m",
+      "parent": "timber",
+      "attributes": [
+        { "key": "thickness_mm", "type": "number", "unit": "mm" },
+        { "key": "width_mm", "type": "number", "unit": "mm" },
+        { "key": "species", "type": "string" },
+        { "key": "treated", "type": "boolean" }
+      ]
+    },
+    {
+      "key": "roofing.sheet.metal",
+      "label_key": "taxonomy.roofing.sheet.metal",
+      "unit": "m2",
+      "parent": "roofing",
+      "attributes": [
+        { "key": "thickness_mm", "type": "number", "unit": "mm" },
+        { "key": "coating", "type": "string" },
+        { "key": "profile", "type": "string" }
+      ]
+    },
+    {
+      "key": "tile.floor.ceramic",
+      "label_key": "taxonomy.tile.floor.ceramic",
+      "unit": "m2",
+      "parent": "tile",
+      "attributes": [
+        { "key": "length_mm", "type": "number", "unit": "mm" },
+        { "key": "width_mm", "type": "number", "unit": "mm" },
+        { "key": "finish", "type": "string" }
+      ]
+    },
+    {
+      "key": "block.concrete.hollow",
+      "label_key": "taxonomy.block.concrete.hollow",
+      "unit": "pcs",
+      "parent": "block",
+      "attributes": [
+        { "key": "length_mm", "type": "number", "unit": "mm", "required": true },
+        { "key": "width_mm", "type": "number", "unit": "mm", "required": true },
+        { "key": "height_mm", "type": "number", "unit": "mm", "required": true }
+      ]
+    }
+  ]
+}

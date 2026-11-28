@@ -1,0 +1,477 @@
+openapi: 3.1.0
+info:
+  title: Doel Exchange API
+  version: "1.0.0"
+  description: |
+    Marketplace contract shared between Doel Exchange (Team B) and Doel Site
+    (Team A). FROZEN at 16:30 — changes after that must be announced to Team A.
+
+    Conventions:
+      - money: integer minor units + ISO 4217 code, never floats
+      - quantities: SI units only (m2, m3, kg, m, pcs, l)
+      - timestamps: RFC 3339, always UTC
+      - ids: client-generated UUIDv4
+      - human-facing reasons: i18n keys + params, never prose
+servers:
+  - url: http://localhost:8000
+    description: local / mock
+  - url: https://api.doel.example/
+    description: deployed
+
+security:
+  - bearerAuth: []
+
+paths:
+  /v1/health:
+    get:
+      summary: Liveness probe
+      security: []
+      operationId: getHealth
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [ok] }
+                  mock_mode: { type: boolean }
+
+  /v1/regions/{country}:
+    get:
+      summary: Region config for a country
+      operationId: getRegion
+      parameters:
+        - $ref: "#/components/parameters/CountryPath"
+      responses:
+        "200":
+          description: Region config
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RegionConfig" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/taxonomy:
+    get:
+      summary: Versioned taxonomy, optionally scoped to a country
+      operationId: getTaxonomy
+      parameters:
+        - $ref: "#/components/parameters/CountryQuery"
+        - name: version
+          in: query
+          required: false
+          schema: { type: string }
+          description: Defaults to the region's current taxonomy_version.
+      responses:
+        "200":
+          description: Taxonomy document
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Taxonomy" }
+
+  /v1/requirements:batch:
+    post:
+      summary: Upsert a batch of material requirements
+      description: |
+        Idempotent on MaterialRequirement.id — Team A generates the UUIDs
+        offline and replays its outbox, so the same id MUST NOT create a
+        duplicate row.
+      operationId: batchUpsertRequirements
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requirements]
+              properties:
+                requirements:
+                  type: array
+                  minItems: 1
+                  maxItems: 500
+                  items: { $ref: "#/components/schemas/MaterialRequirement" }
+      responses:
+        "200":
+          description: Per-item result, same order as the request
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results]
+                properties:
+                  results:
+                    type: array
+                    items: { $ref: "#/components/schemas/BatchItemResult" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /v1/requirements/{id}/matches:
+    get:
+      summary: Ranked matches for one requirement
+      operationId: listMatches
+      parameters:
+        - $ref: "#/components/parameters/IdPath"
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Ranked matches, best first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [matches]
+                properties:
+                  matches:
+                    type: array
+                    items: { $ref: "#/components/schemas/Match" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/matches/{id}/reserve:
+    post:
+      summary: Reserve the offer behind a match
+      operationId: reserveMatch
+      parameters:
+        - $ref: "#/components/parameters/IdPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [quantity]
+              properties:
+                quantity: { $ref: "#/components/schemas/Quantity" }
+                note: { type: string, maxLength: 500 }
+      responses:
+        "200":
+          description: Reservation accepted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Match" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: Offer no longer has that quantity available
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /v1/changes:
+    get:
+      summary: Change feed for offline sync
+      description: |
+        Cursor-paginated, append-only. Team A stores next_cursor and polls.
+        An opaque cursor — do not parse it client-side.
+      operationId: getChanges
+      parameters:
+        - name: since
+          in: query
+          required: false
+          schema: { type: string }
+          description: Omit for a full initial snapshot.
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 500, default: 100 }
+      responses:
+        "200":
+          description: Page of changes
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChangesPage" }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Supabase-issued JWT. org_id and role are read from its claims.
+
+  parameters:
+    IdPath:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    CountryPath:
+      name: country
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/CountryCode" }
+    CountryQuery:
+      name: country
+      in: query
+      required: true
+      schema: { $ref: "#/components/schemas/CountryCode" }
+
+  responses:
+    NotFound:
+      description: Not found
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    ValidationError:
+      description: Payload failed taxonomy or schema validation
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    CountryCode:
+      type: string
+      pattern: "^[A-Z]{2}$"
+      examples: ["IN", "DE"]
+
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string, examples: ["not_found", "quantity_unavailable"] }
+        message: { type: string, description: Developer-facing, not shown to users }
+        i18n_key: { type: string, description: UI string key for this error }
+        details: { type: object, additionalProperties: true }
+
+    Unit:
+      type: string
+      enum: [m2, m3, kg, m, pcs, l]
+      description: SI only. Display conversion happens client-side.
+
+    Quantity:
+      type: object
+      required: [value, unit]
+      properties:
+        value: { type: number, minimum: 0 }
+        unit: { $ref: "#/components/schemas/Unit" }
+
+    Money:
+      type: object
+      required: [amount_minor, currency]
+      properties:
+        amount_minor:
+          type: integer
+          description: Minor units (paise, cents). Never a float.
+        currency:
+          type: string
+          pattern: "^[A-Z]{3}$"
+          description: ISO 4217
+
+    GeoPoint:
+      type: object
+      required: [lat, lon]
+      properties:
+        lat: { type: number, minimum: -90, maximum: 90 }
+        lon: { type: number, minimum: -180, maximum: 180 }
+
+    ItemSpec:
+      type: object
+      description: Normalised description of a material item. The shared vocabulary.
+      required: [id, taxonomy_version, category, country_code, quantity]
+      properties:
+        id: { type: string, format: uuid }
+        taxonomy_version: { type: string, examples: ["1.0.0"] }
+        category:
+          type: string
+          description: Dotted taxonomy key, e.g. "brick.clay.solid"
+          examples: ["brick.clay.solid", "cement.opc"]
+        attributes:
+          type: object
+          additionalProperties: true
+          description: Country-specific, validated against the taxonomy version.
+        quantity: { $ref: "#/components/schemas/Quantity" }
+        condition:
+          type: string
+          enum: [new, surplus, used, salvage]
+          default: surplus
+        country_code: { $ref: "#/components/schemas/CountryCode" }
+        description: { type: string, maxLength: 2000 }
+        photo_urls:
+          type: array
+          items: { type: string, format: uri }
+        source:
+          type: string
+          enum: [manual, text_parse, photo_parse]
+          default: manual
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: Parser confidence. Absent for manual entry.
+
+    MaterialRequirement:
+      type: object
+      required: [id, org_id, country_code, item_spec, quantity_required]
+      properties:
+        id: { type: string, format: uuid }
+        org_id: { type: string, format: uuid }
+        country_code: { $ref: "#/components/schemas/CountryCode" }
+        project_id: { type: string, format: uuid, nullable: true }
+        item_spec: { $ref: "#/components/schemas/ItemSpec" }
+        quantity_required: { $ref: "#/components/schemas/Quantity" }
+        quantity_fulfilled: { $ref: "#/components/schemas/Quantity" }
+        needed_by: { type: string, format: date-time, nullable: true }
+        priority: { type: integer, minimum: 0, maximum: 3, default: 1 }
+        location: { $ref: "#/components/schemas/GeoPoint" }
+        max_price: { $ref: "#/components/schemas/Money" }
+        status:
+          type: string
+          enum: [open, partially_matched, fulfilled, cancelled]
+          default: open
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    Offer:
+      type: object
+      required: [id, org_id, country_code, item_spec, quantity_available, pickup_location]
+      properties:
+        id: { type: string, format: uuid }
+        org_id: { type: string, format: uuid }
+        country_code: { $ref: "#/components/schemas/CountryCode" }
+        item_spec: { $ref: "#/components/schemas/ItemSpec" }
+        quantity_available: { $ref: "#/components/schemas/Quantity" }
+        quantity_reserved: { $ref: "#/components/schemas/Quantity" }
+        price:
+          allOf: [{ $ref: "#/components/schemas/Money" }]
+          nullable: true
+          description: Omit or null for a donation.
+        pickup_location: { $ref: "#/components/schemas/GeoPoint" }
+        available_from: { type: string, format: date-time, nullable: true }
+        available_until: { type: string, format: date-time, nullable: true }
+        status:
+          type: string
+          enum: [draft, active, reserved, closed, expired]
+          default: active
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    MatchReason:
+      type: object
+      description: |
+        i18n key + params, NEVER prose. The app renders
+        match.reason.<code> with params. Keeps the "no hardcoded UI
+        strings" rule intact across both products.
+      required: [code]
+      properties:
+        code:
+          type: string
+          examples: ["within_radius", "price_under_budget", "expires_soon", "exact_category"]
+        params:
+          type: object
+          additionalProperties: true
+          examples: [{ distance_km: 4.2 }]
+        weight:
+          type: number
+          description: This reason's contribution to score, for debugging.
+
+    Match:
+      type: object
+      required: [id, requirement_id, offer_id, score, quantity_matched, status]
+      properties:
+        id: { type: string, format: uuid }
+        requirement_id: { type: string, format: uuid }
+        offer_id: { type: string, format: uuid }
+        offer:
+          allOf: [{ $ref: "#/components/schemas/Offer" }]
+          description: Embedded so Team A can cache a match offline in one call.
+        score: { type: number, minimum: 0, maximum: 1 }
+        distance_m: { type: integer, nullable: true }
+        reasons:
+          type: array
+          items: { $ref: "#/components/schemas/MatchReason" }
+        quantity_matched: { $ref: "#/components/schemas/Quantity" }
+        status:
+          type: string
+          enum: [proposed, reserved, confirmed, declined, expired]
+        expires_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+
+    BatchItemResult:
+      type: object
+      required: [id, status]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [created, updated, unchanged, rejected] }
+        error: { $ref: "#/components/schemas/Error" }
+
+    ChangeEvent:
+      type: object
+      required: [cursor, entity, entity_id, op, occurred_at]
+      properties:
+        cursor: { type: string }
+        entity: { type: string, enum: [offer, requirement, match] }
+        entity_id: { type: string, format: uuid }
+        op: { type: string, enum: [create, update, delete] }
+        occurred_at: { type: string, format: date-time }
+        payload:
+          type: object
+          additionalProperties: true
+          nullable: true
+          description: Full entity for create/update, null for delete.
+
+    ChangesPage:
+      type: object
+      required: [changes, next_cursor, has_more]
+      properties:
+        changes:
+          type: array
+          items: { $ref: "#/components/schemas/ChangeEvent" }
+        next_cursor: { type: string }
+        has_more: { type: boolean }
+
+    RegionConfig:
+      type: object
+      description: One config per country. No if-statements on country anywhere else.
+      required:
+        [country_code, currency, units, languages, default_locale, timezone,
+         standards_provider, match_radius_m, taxonomy_version]
+      properties:
+        country_code: { $ref: "#/components/schemas/CountryCode" }
+        currency: { type: string, pattern: "^[A-Z]{3}$" }
+        units: { type: string, enum: [metric, imperial] }
+        languages:
+          type: array
+          items: { type: string, examples: ["en", "hi"] }
+        default_locale: { type: string, examples: ["en-IN"] }
+        timezone: { type: string, examples: ["Asia/Kolkata"] }
+        standards_provider: { type: string, enum: [BIS, DIN_EN] }
+        house_templates:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        receipt_template: { type: string, nullable: true }
+        match_radius_m: { type: integer, minimum: 0 }
+        taxonomy_version: { type: string }
+
+    Taxonomy:
+      type: object
+      required: [version, categories]
+      properties:
+        version: { type: string }
+        categories:
+          type: array
+          items:
+            type: object
+            required: [key, unit, label_key]
+            properties:
+              key: { type: string }
+              label_key: { type: string, description: i18n key, not a label }
+              unit: { $ref: "#/components/schemas/Unit" }
+              parent: { type: string, nullable: true }
+              attributes:
+                type: array
+                items:
+                  type: object
+                  required: [key, type]
+                  properties:
+                    key: { type: string }
+                    type: { type: string, enum: [string, number, boolean, enum] }
+                    unit: { type: string, nullable: true }
+                    enum_values:
+                      type: array
+                      items: { type: string }
+                    countries:
+                      type: array
+                      items: { $ref: "#/components/schemas/CountryCode" }
+                      description: Absent means the attribute is global.
+                    required: { type: boolean, default: false }
