@@ -3,11 +3,15 @@
 Never accept org_id from a request body — that would let any caller read
 another tenant's rows straight past row-level security.
 
+Hybrid while MOCK_MODE=true: a request with a token acts as that user's org;
+a request with no token acts as the demo charity (MOCK_PRINCIPAL), which is
+how Team A's app integrates today. A token that is present but invalid is
+always rejected and never falls back to the demo org, so a broken login can't
+silently turn into someone else's identity. MOCK_MODE=false requires a token.
+
 Verifies against the project's JWKS, not a shared secret: new Supabase
 projects sign user tokens with a rotatable ES256 key, and the legacy shared
-"JWT secret" (HS256-only) is no longer issued for them. Verifying with a
-secret against an ES256 token fails every request, silently, with a 401 —
-so there is no HS256 fallback path here to accidentally fall into.
+"JWT secret" (HS256-only) is no longer issued for them.
 """
 
 from dataclasses import dataclass
@@ -20,8 +24,6 @@ from jwt import PyJWKClient
 
 from app.config import Settings, get_settings
 
-MOCK_PRINCIPAL = None  # set below; kept here so the name is importable
-
 
 @dataclass(frozen=True)
 class Principal:
@@ -29,6 +31,9 @@ class Principal:
     org_id: str
     role: str
     country_code: str | None = None
+    org_name: str | None = None
+    email: str | None = None
+    anonymous: bool = False
 
 
 MOCK_PRINCIPAL = Principal(
@@ -36,6 +41,8 @@ MOCK_PRINCIPAL = Principal(
     org_id="00000000-0000-0000-0000-00000000000b",
     role="charity",
     country_code="IN",
+    org_name="Demo charity",
+    anonymous=True,
 )
 
 
@@ -59,13 +66,17 @@ def current_principal(
     settings: Annotated[Settings, Depends(get_settings)],
     authorization: Annotated[str | None, Header()] = None,
 ) -> Principal:
-    if settings.mock_mode:
-        return MOCK_PRINCIPAL
-
-    if not authorization or not authorization.lower().startswith("bearer "):
+    if not authorization:
+        if settings.mock_mode:
+            return MOCK_PRINCIPAL
         raise _unauthorized("missing bearer token")
 
-    token = authorization.split(" ", 1)[1]
+    scheme, _, token = authorization.partition(" ")
+    if scheme.lower() != "bearer" or not token:
+        raise _unauthorized("authorization header must be 'Bearer <token>'")
+    if not settings.supabase_url and not settings.supabase_jwks_url:
+        raise _unauthorized("token auth is not configured: set SUPABASE_URL")
+
     try:
         signing_key = _jwk_client(settings.resolved_jwks_url).get_signing_key_from_jwt(token)
         claims = jwt.decode(
@@ -88,6 +99,8 @@ def current_principal(
         org_id=org_id,
         role=app_meta.get("role", "charity"),
         country_code=app_meta.get("country_code"),
+        org_name=app_meta.get("org_name"),
+        email=claims.get("email"),
     )
 
 

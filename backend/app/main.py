@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
-from app.routers import changes, matches, regions, requirements, taxonomy
+from app.routers import changes, matches, offers, regions, requirements, session, taxonomy
 
 settings = get_settings()
 
@@ -25,6 +25,8 @@ app.include_router(taxonomy.router, prefix="/v1", tags=["taxonomy"])
 app.include_router(requirements.router, prefix="/v1", tags=["requirements"])
 app.include_router(matches.router, prefix="/v1", tags=["matches"])
 app.include_router(changes.router, prefix="/v1", tags=["changes"])
+app.include_router(offers.router, prefix="/v1", tags=["web: offers"])
+app.include_router(session.router, prefix="/v1", tags=["web: session"])
 
 
 @app.get("/v1/health")

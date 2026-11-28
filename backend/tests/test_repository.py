@@ -21,7 +21,7 @@ from app.auth import MOCK_PRINCIPAL
 from app.config import CONTRACT_DIR
 from app.main import app
 from app.repository import MockRepository
-from app.schemas import GeoPoint, ItemSpec, MaterialRequirement, Quantity, Unit
+from app.schemas import GeoPoint, ItemSpec, MaterialRequirement, Money, Offer, Quantity, Unit
 
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "")
 
@@ -338,6 +338,108 @@ def test_reserve_emits_offer_requirement_and_match_updates(repo):
         ("match", "update"),
     ]
     assert new[0].payload["status"] == "reserved"
+
+
+# --------------------------------------------------------------------------
+# Dealer side
+# --------------------------------------------------------------------------
+
+DEALER_BANDRA = "d0000000-0000-4000-8000-000000000002"  # owns the 250 kg donation
+DEALER_DADAR = "d0000000-0000-4000-8000-000000000001"
+DEALER_MUNICH = "d0000000-0000-4000-8000-000000000011"
+
+
+def _new_offer(org_id: str = DEALER_MUNICH, kg: float = 400) -> Offer:
+    return Offer(
+        id=uuid4(),
+        org_id=UUID(org_id),
+        country_code="DE",
+        item_spec=ItemSpec(
+            id=uuid4(),
+            taxonomy_version="1.0.0",
+            category="cement.opc",
+            quantity=Quantity(value=kg, unit=Unit.KG),
+            country_code="DE",
+            description="Pallet of CEM II left over from a renovation",
+        ),
+        quantity_available=Quantity(value=kg, unit=Unit.KG),
+        price=Money(amount_minor=4500, currency="EUR"),
+        pickup_location=GeoPoint(lat=48.1374, lon=11.5755),
+        status="draft",  # the server decides: new listings start active
+    )
+
+
+def test_create_offer_lists_it_and_publishes_it(repo):
+    offer = _new_offer()
+    stored = repo.create_offer(offer, org_id=DEALER_MUNICH)
+    assert stored.status == "active"
+    assert stored.quantity_reserved is None
+
+    assert offer.id in {o.id for o in repo.list_org_offers(org_id=DEALER_MUNICH)}
+    assert offer.id not in {o.id for o in repo.list_org_offers(org_id=DEALER_DADAR)}
+    assert offer.id in {o.id for o in repo.list_offers(country_code="DE")}
+
+    # Offers are public: a stranger's sync sees the new listing.
+    theirs, _ = _all_changes(repo, org=str(uuid4()))
+    assert ("offer", "create", offer.id) in [(c.entity, c.op, c.entity_id) for c in theirs]
+
+
+def test_create_offer_rejects_duplicates_and_other_orgs(repo):
+    offer = _new_offer()
+    repo.create_offer(offer, org_id=DEALER_MUNICH)
+    for call, code in (
+        (lambda: repo.create_offer(offer, org_id=DEALER_MUNICH), 409),
+        (lambda: repo.create_offer(_new_offer(), org_id=DEALER_DADAR), 403),
+    ):
+        with pytest.raises(HTTPException) as exc:
+            call()
+        assert exc.value.status_code == code
+
+
+def test_dealer_sees_and_confirms_a_reservation(repo):
+    req = _cement_requirement(kg=500)
+    repo.upsert_requirements([req], org_id=ORG)
+    matches = {m.offer_id: m for m in repo.list_matches(str(req.id), org_id=ORG, limit=20)}
+    donation = matches[CEMENT_DONATION_BANDRA]
+    assert repo.list_reservations(org_id=DEALER_BANDRA) == []  # proposals aren't reservations
+
+    repo.reserve_match(str(donation.id), Quantity(value=250, unit=Unit.KG), org_id=ORG)
+
+    [reservation] = repo.list_reservations(org_id=DEALER_BANDRA)
+    assert (reservation.id, reservation.status) == (donation.id, "reserved")
+    assert reservation.offer.id == CEMENT_DONATION_BANDRA
+    assert repo.list_reservations(org_id=DEALER_DADAR) == []
+
+    _, cursor = _all_changes(repo)
+    assert repo.confirm_match(str(donation.id), org_id=DEALER_BANDRA).status == "confirmed"
+    assert [r.status for r in repo.list_reservations(org_id=DEALER_BANDRA)] == ["confirmed"]
+
+    # The charity's sync learns the dealer accepted.
+    new = repo.get_changes(since=cursor, org_id=ORG, limit=100).changes
+    assert [(c.entity, c.op, c.payload["status"]) for c in new] == [
+        ("match", "update", "confirmed")
+    ]
+
+
+def test_confirm_rules(repo):
+    req = _cement_requirement(kg=500)
+    repo.upsert_requirements([req], org_id=ORG)
+    matches = {m.offer_id: m for m in repo.list_matches(str(req.id), org_id=ORG, limit=20)}
+    donation, dadar = matches[CEMENT_DONATION_BANDRA], matches[CEMENT_DADAR]
+    repo.reserve_match(str(donation.id), Quantity(value=250, unit=Unit.KG), org_id=ORG)
+
+    def status_of(match_id, org_id) -> int:
+        with pytest.raises(HTTPException) as exc:
+            repo.confirm_match(str(match_id), org_id=org_id)
+        return exc.value.status_code
+
+    assert status_of(donation.id, DEALER_DADAR) == 404  # not your offer
+    assert status_of(donation.id, ORG) == 404  # the charity can't confirm its own
+    assert status_of(dadar.id, DEALER_DADAR) == 409  # only proposed, never reserved
+    assert status_of(uuid4(), DEALER_BANDRA) == 404
+    assert status_of("not-a-uuid", DEALER_BANDRA) == 404
+    repo.confirm_match(str(donation.id), org_id=DEALER_BANDRA)
+    assert status_of(donation.id, DEALER_BANDRA) == 409  # already confirmed
 
 
 def test_bad_cursor_is_400(repo):

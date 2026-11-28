@@ -33,7 +33,8 @@ CONTRACT_DIR = _find_contract_dir()
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    # Skip bearer-token auth and act as the demo principal (auth.MOCK_PRINCIPAL).
+    # Allow requests without a token, acting as the demo charity
+    # (auth.MOCK_PRINCIPAL). Tokens are verified whenever present either way.
     mock_mode: bool = True
     # Where data lives, independent of auth: "mock" keeps fixtures in process
     # memory, which does not survive across serverless instances; "supabase"

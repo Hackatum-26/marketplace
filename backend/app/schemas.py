@@ -172,6 +172,34 @@ class MatchListResponse(BaseModel):
     matches: list[Match]
 
 
+# -- web app (additive to the frozen contract) -------------------------------
+
+
+class OfferListResponse(BaseModel):
+    offers: list[Offer]
+
+
+class RequirementListResponse(BaseModel):
+    requirements: list[MaterialRequirement]
+
+
+class Me(BaseModel):
+    org_id: UUID
+    role: str
+    country_code: str | None = None
+    org_name: str | None = None
+    email: str | None = None
+    anonymous: bool
+
+
+class ClientConfig(BaseModel):
+    """Public values the browser needs to sign in. Both are safe to expose:
+    the publishable key is designed for browsers and RLS applies to it."""
+
+    supabase_url: str
+    supabase_publishable_key: str
+
+
 class ReserveRequest(BaseModel):
     quantity: Quantity
     note: str | None = Field(default=None, max_length=500)

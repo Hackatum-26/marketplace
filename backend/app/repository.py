@@ -49,6 +49,44 @@ class Repository(Protocol):
 
     def list_requirements(self, *, org_id: str) -> list[MaterialRequirement]: ...
 
+    # Dealer side — used by the web app, additive to the frozen contract.
+
+    def list_org_offers(self, *, org_id: str) -> list[Offer]: ...
+
+    def create_offer(self, offer: Offer, *, org_id: str) -> Offer: ...
+
+    def list_reservations(self, *, org_id: str) -> list[Match]: ...
+
+    def confirm_match(self, match_id: str, *, org_id: str) -> Match: ...
+
+
+RESERVATION_STATUSES = (MatchStatus.RESERVED, MatchStatus.CONFIRMED)
+
+
+def new_offer(offer: Offer, org_id: str, now: datetime) -> Offer:
+    """Normalise a dealer's new listing. The server owns status and timestamps,
+    and a listing starts with nothing reserved."""
+    if str(offer.org_id) != str(org_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="offer org_id does not match the caller's org",
+        )
+    return offer.model_copy(
+        update={
+            "status": OfferStatus.ACTIVE,
+            "quantity_reserved": None,
+            "created_at": now,
+            "updated_at": now,
+        }
+    )
+
+
+def confirmed(match: Match) -> Match:
+    """The dealer's half of the handshake: only a reserved match can be confirmed."""
+    if match.status != MatchStatus.RESERVED:
+        raise _conflict(f"match is {match.status}, only a reserved match can be confirmed")
+    return match.model_copy(update={"status": MatchStatus.CONFIRMED})
+
 
 def _not_found(what: str) -> HTTPException:
     return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"{what} not found")
@@ -304,6 +342,45 @@ class MockRepository:
             self._record("requirement", req, "update", org_id=str(req.org_id))
             self._matches[match.id] = match
             self._record("match", match, "update", org_id=str(req.org_id))
+            return match
+
+    # -- dealer side --------------------------------------------------------
+
+    def list_org_offers(self, *, org_id: str) -> list[Offer]:
+        with self._lock:
+            return [o for o in self._offers.values() if str(o.org_id) == str(org_id)]
+
+    def create_offer(self, offer: Offer, *, org_id: str) -> Offer:
+        with self._lock:
+            stored = new_offer(offer, org_id, self._clock())
+            if stored.id in self._offers:
+                raise _conflict("offer id already exists")
+            self._offers[stored.id] = stored
+            self._record("offer", stored, "create", org_id=None)
+            return stored
+
+    def list_reservations(self, *, org_id: str) -> list[Match]:
+        """Matches against the caller's offers that a charity has reserved."""
+        with self._lock:
+            return [
+                m.model_copy(update={"offer": self._offers[m.offer_id]})
+                for m in self._matches.values()
+                if m.status in RESERVATION_STATUSES
+                and str(self._offers[m.offer_id].org_id) == str(org_id)
+            ]
+
+    def confirm_match(self, match_id: str, *, org_id: str) -> Match:
+        with self._lock:
+            mid = _parse_uuid(match_id)
+            match = self._matches.get(mid) if mid else None
+            # Only the offering dealer may confirm; to anyone else the match
+            # doesn't exist, so its existence doesn't leak.
+            if match is None or str(self._offers[match.offer_id].org_id) != str(org_id):
+                raise _not_found("match")
+            match = confirmed(match)
+            self._matches[match.id] = match
+            requester = self._requirements[match.requirement_id].org_id
+            self._record("match", match, "update", org_id=str(requester))
             return match
 
     # -- sync ---------------------------------------------------------------

@@ -27,10 +27,14 @@ from app.contract_store import load_region
 from app.matching.scoring import match_requirement
 from app.normalise import convert_quantity
 from app.repository import (
+    RESERVATION_STATUSES,
+    _conflict,
     _not_found,
     _parse_uuid,
     apply_reservation,
+    confirmed,
     id_conflict,
+    new_offer,
     org_mismatch,
     parse_cursor,
     same_content,
@@ -435,6 +439,122 @@ class SupabaseRepository:
             self._record(cur, "requirement", req, "update", org_id=req.org_id)
             self._record(cur, "match", match, "update", org_id=req.org_id)
             return match
+
+    # -- dealer side --------------------------------------------------------
+
+    def list_org_offers(self, *, org_id: str) -> list[Offer]:
+        oid = _parse_uuid(org_id)
+        if oid is None:
+            return []
+        with self._tx() as cur:
+            cur.execute(
+                f"select {_OFFER_COLUMNS} from public.offers "
+                "where org_id = %s order by created_at desc, id",
+                (oid,),
+            )
+            return [_offer(r) for r in cur.fetchall()]
+
+    def create_offer(self, offer: Offer, *, org_id: str) -> Offer:
+        stored = new_offer(offer, org_id, self._clock())
+        spec = stored.item_spec
+        loc = stored.pickup_location
+        with self._tx() as cur:
+            cur.execute(
+                f"""
+                insert into public.offers (
+                  id, org_id, country_code, taxonomy_version, category, attributes, condition,
+                  description, photo_urls, spec_source, spec_confidence, item_spec,
+                  quantity_value, quantity_unit, quantity_reserved, price_amount_minor,
+                  price_currency, pickup_location, available_from, available_until, status,
+                  created_at, updated_at
+                ) values (
+                  %(id)s, %(org_id)s, %(country_code)s, %(taxonomy_version)s, %(category)s,
+                  %(attributes)s, %(condition)s::public.item_condition, %(description)s,
+                  %(photo_urls)s, %(source)s::public.spec_source, %(confidence)s,
+                  %(item_spec)s, %(quantity)s, %(unit)s::public.unit_si, null,
+                  %(price_minor)s, %(price_currency)s,
+                  {_GEOG.format(lat="%(lat)s", lon="%(lon)s")},
+                  %(available_from)s, %(available_until)s, 'active', %(now)s, %(now)s
+                )
+                on conflict (id) do nothing
+                returning id
+                """,
+                {
+                    "id": stored.id,
+                    "org_id": stored.org_id,
+                    "country_code": stored.country_code,
+                    "taxonomy_version": spec.taxonomy_version,
+                    "category": spec.category,
+                    "attributes": Jsonb(spec.attributes),
+                    "condition": spec.condition.value,
+                    "description": spec.description,
+                    "photo_urls": spec.photo_urls,
+                    "source": spec.source.value,
+                    "confidence": spec.confidence,
+                    "item_spec": _json(spec),
+                    "quantity": stored.quantity_available.value,
+                    "unit": stored.quantity_available.unit.value,
+                    "price_minor": stored.price.amount_minor if stored.price else None,
+                    "price_currency": stored.price.currency if stored.price else None,
+                    "lat": loc.lat,
+                    "lon": loc.lon,
+                    "available_from": stored.available_from,
+                    "available_until": stored.available_until,
+                    "now": stored.created_at,
+                },
+            )
+            if cur.fetchone() is None:
+                raise _conflict("offer id already exists")
+            self._record(cur, "offer", stored, "create", org_id=None)
+        return stored
+
+    def list_reservations(self, *, org_id: str) -> list[Match]:
+        """Matches against the caller's offers that a charity has reserved."""
+        oid = _parse_uuid(org_id)
+        if oid is None:
+            return []
+        with self._tx() as cur:
+            cur.execute(
+                f"select {_MATCH_COLUMNS} from public.matches "
+                "where offer_org = %s and status::text = any(%s) "
+                "order by updated_at desc, id",
+                (oid, [s.value for s in RESERVATION_STATUSES]),
+            )
+            rows = cur.fetchall()
+            if not rows:
+                return []
+            cur.execute(
+                f"select {_OFFER_COLUMNS} from public.offers where id = any(%s)",
+                ([r["offer_id"] for r in rows],),
+            )
+            offers = {o.id: o for o in map(_offer, cur.fetchall())}
+        return [_match(r, offers[r["offer_id"]]) for r in rows]
+
+    def confirm_match(self, match_id: str, *, org_id: str) -> Match:
+        mid, oid = _parse_uuid(match_id), _parse_uuid(org_id)
+        if mid is None or oid is None:
+            raise _not_found("match")
+        with self._tx() as cur:
+            # Only the offering dealer may confirm; to anyone else the match
+            # doesn't exist, so its existence doesn't leak.
+            cur.execute(
+                f"select {_MATCH_COLUMNS}, requirement_org from public.matches "
+                "where id = %s and offer_org = %s for update",
+                (mid, oid),
+            )
+            row = cur.fetchone()
+            if row is None:
+                raise _not_found("match")
+            cur.execute(
+                f"select {_OFFER_COLUMNS} from public.offers where id = %s", (row["offer_id"],)
+            )
+            match = confirmed(_match(row, _offer(cur.fetchone())))
+            cur.execute(
+                "update public.matches set status = 'confirmed', updated_at = %s where id = %s",
+                (self._clock(), match.id),
+            )
+            self._record(cur, "match", match, "update", org_id=row["requirement_org"])
+        return match
 
     # -- sync ---------------------------------------------------------------
 
