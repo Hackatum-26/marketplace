@@ -1,0 +1,199 @@
+[
+  {
+    "id": "0f000000-0000-4000-8000-000000000001",
+    "org_id": "d0000000-0000-4000-8000-000000000001",
+    "country_code": "IN",
+    "item_spec": {
+      "id": "1f000000-0000-4000-8000-000000000001",
+      "taxonomy_version": "1.0.0",
+      "category": "cement.opc",
+      "attributes": { "grade": "53", "bag_kg": 50 },
+      "quantity": { "value": 1000, "unit": "kg" },
+      "condition": "surplus",
+      "country_code": "IN",
+      "description": "20 bags OPC 53, leftover from site, sealed"
+    },
+    "quantity_available": { "value": 1000, "unit": "kg" },
+    "price": { "amount_minor": 600000, "currency": "INR" },
+    "pickup_location": { "lat": 19.0176, "lon": 72.8562 },
+    "available_until": "2026-12-05T18:00:00Z",
+    "status": "active"
+  },
+  {
+    "id": "0f000000-0000-4000-8000-000000000002",
+    "org_id": "d0000000-0000-4000-8000-000000000002",
+    "country_code": "IN",
+    "item_spec": {
+      "id": "1f000000-0000-4000-8000-000000000002",
+      "taxonomy_version": "1.0.0",
+      "category": "cement.opc",
+      "attributes": { "grade": "53", "bag_kg": 50 },
+      "quantity": { "value": 250, "unit": "kg" },
+      "condition": "surplus",
+      "country_code": "IN",
+      "description": "5 bags, donation"
+    },
+    "quantity_available": { "value": 250, "unit": "kg" },
+    "price": null,
+    "pickup_location": { "lat": 19.0596, "lon": 72.8295 },
+    "available_until": "2026-12-20T18:00:00Z",
+    "status": "active"
+  },
+  {
+    "id": "0f000000-0000-4000-8000-000000000003",
+    "org_id": "d0000000-0000-4000-8000-000000000003",
+    "country_code": "IN",
+    "item_spec": {
+      "id": "1f000000-0000-4000-8000-000000000003",
+      "taxonomy_version": "1.0.0",
+      "category": "cement.opc",
+      "attributes": { "grade": "43" },
+      "quantity": { "value": 2000, "unit": "kg" },
+      "condition": "surplus",
+      "country_code": "IN"
+    },
+    "quantity_available": { "value": 2000, "unit": "kg" },
+    "price": { "amount_minor": 1000000, "currency": "INR" },
+    "pickup_location": { "lat": 19.1136, "lon": 72.8697 },
+    "available_until": "2027-01-15T18:00:00Z",
+    "status": "active"
+  },
+  {
+    "id": "0f000000-0000-4000-8000-000000000004",
+    "org_id": "d0000000-0000-4000-8000-000000000001",
+    "country_code": "IN",
+    "item_spec": {
+      "id": "1f000000-0000-4000-8000-000000000004",
+      "taxonomy_version": "1.0.0",
+      "category": "cement.opc",
+      "attributes": { "grade": "53" },
+      "quantity": { "value": 3000, "unit": "kg" },
+      "condition": "surplus",
+      "country_code": "IN",
+      "description": "Pune warehouse, outside Mumbai radius"
+    },
+    "quantity_available": { "value": 3000, "unit": "kg" },
+    "price": { "amount_minor": 1500000, "currency": "INR" },
+    "pickup_location": { "lat": 18.5204, "lon": 73.8567 },
+    "available_until": "2027-01-15T18:00:00Z",
+    "status": "active"
+  },
+  {
+    "id": "0f000000-0000-4000-8000-000000000005",
+    "org_id": "d0000000-0000-4000-8000-000000000002",
+    "country_code": "IN",
+    "item_spec": {
+      "id": "1f000000-0000-4000-8000-000000000005",
+      "taxonomy_version": "1.0.0",
+      "category": "steel.rebar",
+      "attributes": { "diameter_mm": 12, "grade": "Fe500", "length_m": 12 },
+      "quantity": { "value": 800, "unit": "kg" },
+      "condition": "surplus",
+      "country_code": "IN",
+      "description": "12 mm TMT bars, offcuts and full lengths"
+    },
+    "quantity_available": { "value": 800, "unit": "kg" },
+    "price": { "amount_minor": 4400000, "currency": "INR" },
+    "pickup_location": { "lat": 19.0330, "lon": 73.0297 },
+    "available_until": "2026-12-31T18:00:00Z",
+    "status": "active"
+  },
+  {
+    "id": "0f000000-0000-4000-8000-000000000006",
+    "org_id": "d0000000-0000-4000-8000-000000000003",
+    "country_code": "IN",
+    "item_spec": {
+      "id": "1f000000-0000-4000-8000-000000000006",
+      "taxonomy_version": "1.0.0",
+      "category": "steel.rebar",
+      "attributes": { "diameter_mm": 8, "grade": "Fe500" },
+      "quantity": { "value": 300, "unit": "kg" },
+      "condition": "surplus",
+      "country_code": "IN"
+    },
+    "quantity_available": { "value": 300, "unit": "kg" },
+    "price": { "amount_minor": 1500000, "currency": "INR" },
+    "pickup_location": { "lat": 19.0760, "lon": 72.8777 },
+    "available_until": "2026-12-31T18:00:00Z",
+    "status": "active"
+  },
+  {
+    "id": "0f000000-0000-4000-8000-000000000007",
+    "org_id": "d0000000-0000-4000-8000-000000000001",
+    "country_code": "IN",
+    "item_spec": {
+      "id": "1f000000-0000-4000-8000-000000000007",
+      "taxonomy_version": "1.0.0",
+      "category": "brick.clay.solid",
+      "attributes": { "length_mm": 230, "width_mm": 110, "height_mm": 75, "bis_class": "7.5" },
+      "quantity": { "value": 3000, "unit": "pcs" },
+      "condition": "surplus",
+      "country_code": "IN",
+      "description": "Red clay bricks, standard size"
+    },
+    "quantity_available": { "value": 3000, "unit": "pcs" },
+    "quantity_reserved": { "value": 1000, "unit": "pcs" },
+    "price": { "amount_minor": 2400000, "currency": "INR" },
+    "pickup_location": { "lat": 19.2183, "lon": 72.9781 },
+    "available_until": "2027-02-28T18:00:00Z",
+    "status": "active"
+  },
+  {
+    "id": "0f000000-0000-4000-8000-000000000008",
+    "org_id": "d0000000-0000-4000-8000-000000000002",
+    "country_code": "IN",
+    "item_spec": {
+      "id": "1f000000-0000-4000-8000-000000000008",
+      "taxonomy_version": "1.0.0",
+      "category": "brick.clay.solid",
+      "attributes": { "length_mm": 230, "width_mm": 110, "height_mm": 75 },
+      "quantity": { "value": 1500, "unit": "pcs" },
+      "condition": "used",
+      "country_code": "IN",
+      "description": "Already fully reserved"
+    },
+    "quantity_available": { "value": 1500, "unit": "pcs" },
+    "price": null,
+    "pickup_location": { "lat": 19.0434, "lon": 72.8634 },
+    "status": "reserved"
+  },
+  {
+    "id": "0f000000-0000-4000-8000-000000000009",
+    "org_id": "d0000000-0000-4000-8000-000000000003",
+    "country_code": "IN",
+    "item_spec": {
+      "id": "1f000000-0000-4000-8000-000000000009",
+      "taxonomy_version": "1.0.0",
+      "category": "aggregate.sand",
+      "attributes": { "zone": "II", "washed": true },
+      "quantity": { "value": 6, "unit": "m3" },
+      "condition": "surplus",
+      "country_code": "IN"
+    },
+    "quantity_available": { "value": 6, "unit": "m3" },
+    "price": { "amount_minor": 1200000, "currency": "INR" },
+    "pickup_location": { "lat": 19.1197, "lon": 72.8468 },
+    "available_until": "2026-12-10T18:00:00Z",
+    "status": "active"
+  },
+  {
+    "id": "0f000000-0000-4000-8000-000000000010",
+    "org_id": "d0000000-0000-4000-8000-000000000001",
+    "country_code": "IN",
+    "item_spec": {
+      "id": "1f000000-0000-4000-8000-000000000010",
+      "taxonomy_version": "1.0.0",
+      "category": "roofing.sheet.metal",
+      "attributes": { "thickness_mm": 0.5, "coating": "galvanised" },
+      "quantity": { "value": 120, "unit": "m2" },
+      "condition": "surplus",
+      "country_code": "IN",
+      "description": "GI corrugated sheets"
+    },
+    "quantity_available": { "value": 120, "unit": "m2" },
+    "price": { "amount_minor": 3600000, "currency": "INR" },
+    "pickup_location": { "lat": 19.0728, "lon": 72.9992 },
+    "available_until": "2027-01-31T18:00:00Z",
+    "status": "active"
+  }
+]
