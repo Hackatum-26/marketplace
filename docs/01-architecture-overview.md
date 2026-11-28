@@ -38,7 +38,7 @@ flowchart LR
         openapi["openapi.yaml"]
         tax["taxonomy/taxonomy.v1.json"]
         reg["regions/IN.json, DE.json"]
-        i18n["web/i18n/en.json<br/>reason strings"]
+        i18n["public/i18n/en.json<br/>reason strings"]
     end
 
     db[("Supabase<br/>Postgres + PostGIS + RLS")]
@@ -69,15 +69,15 @@ flowchart LR
 | Piece | Owner | Lives in |
 |---|---|---|
 | Web pages (dealer, charity) | B1 | web app (not scaffolded yet) |
-| Supabase schema, RLS, auth | B1 | `supabase/migrations/`, `api/app/auth.py` |
-| `SupabaseRepository` | B1 | `api/app/repository.py` |
-| REST routers | B1 | `api/app/routers/` |
+| Supabase schema, RLS, auth | B1 | `supabase/migrations/`, `backend/app/auth.py` |
+| `SupabaseRepository` | B1 | `backend/app/repository.py` |
+| REST routers | B1 | `backend/app/routers/` |
 | Taxonomy JSON | **B2** | `contract/taxonomy/` |
-| Intake parser | **B2** | `api/app/intake/parser.py` |
-| Normaliser | **B2** | `api/app/normalise.py` |
-| Matcher | **B2** | `api/app/matching/scoring.py` |
-| `MockRepository` (wires the matcher in) | **B2** | `api/app/repository.py` |
-| API contract | shared, frozen 16:30 | `contract/openapi.yaml`, `api/app/schemas.py` |
+| Intake parser | **B2** | `backend/app/intake/parser.py` |
+| Normaliser | **B2** | `backend/app/normalise.py` |
+| Matcher | **B2** | `backend/app/matching/scoring.py` |
+| `MockRepository` (wires the matcher in) | **B2** | `backend/app/repository.py` |
+| API contract | shared, frozen 16:30 | `contract/openapi.yaml`, `backend/app/schemas.py` |
 
 ## 3. The connection points (where B2 plugs in)
 
@@ -121,7 +121,7 @@ The plug-in points, and their state:
 5. **Taxonomy and regions** ✅ served through `contract_store`.
 6. **`get_changes`** ✅ in `MockRepository` (snapshot + cursor); still `501`
    in `SupabaseRepository` (B1).
-7. **Reason strings** ✅ `web/i18n/en.json` (one source; params defined by
+7. **Reason strings** ✅ `public/i18n/en.json` (one source; params defined by
    the matcher, see decision D9) — both apps render
    `match.reason.<code>` from it.
 

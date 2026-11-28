@@ -16,18 +16,22 @@ jobs:
           python-version: "3.12"
 
       - name: Install
-        working-directory: api
+        working-directory: backend
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
 
       - name: Lint
-        working-directory: api
+        working-directory: backend
         run: ruff check .
 
       - name: Test
-        working-directory: api
+        working-directory: backend
         run: pytest -q
+
+      # Imports the root entrypoint the way Vercel does, from the repo root.
+      - name: Vercel entrypoint imports
+        run: python -c "from main import app; print(app.title, len(app.routes), 'routes')"
 
   contract:
     runs-on: ubuntu-latest
@@ -50,7 +54,7 @@ jobs:
                   json.loads(p.read_text(encoding='utf-8'))
               except Exception as e:
                   bad.append(f'{p}: {e}')
-          for p in pathlib.Path('web/i18n').rglob('*.json'):
+          for p in pathlib.Path('public/i18n').rglob('*.json'):
               try:
                   json.loads(p.read_text(encoding='utf-8'))
               except Exception as e:

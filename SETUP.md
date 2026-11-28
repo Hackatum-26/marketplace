@@ -6,7 +6,7 @@ by a human. Split so B1 and B2 don't block each other.
 ## What already runs
 
 ```bash
-cd api
+cd backend
 uv venv --python 3.12
 uv pip install -e ".[dev]"
 .venv/Scripts/python -m pytest -q          # all pass, no keys or DB needed
@@ -93,7 +93,7 @@ instead of another trip to the SQL Editor.
    findings.
 4. Settings → **API Keys** (Supabase retired the old anon/service_role names
    — new projects show **publishable** and **secret** keys instead) → copy
-   into `api/.env` (from `.env.example`):
+   into `backend/.env` (from `.env.example`):
    - `SUPABASE_URL`
    - `SUPABASE_PUBLISHABLE_KEY` — starts `sb_publishable_`. Client-safe,
      same role the anon key used to have: RLS still applies to it.
@@ -119,7 +119,7 @@ two env vars.
 **Auth: no shared JWT secret.** Settings → API → JWT settings is now marked
 *Legacy* in the dashboard, and a fresh project doesn't give you a usable
 shared secret — it signs user tokens with a rotatable ES256 key instead.
-`api/app/auth.py` verifies against the project's public JWKS (fetched from
+`backend/app/auth.py` verifies against the project's public JWKS (fetched from
 `SUPABASE_URL` automatically, cached, re-fetched on key rotation), so there's
 nothing to copy here. Only set `SUPABASE_JWKS_URL` /
 `SUPABASE_JWT_ISSUER` if a project is old enough to still be HS256.
@@ -128,7 +128,7 @@ nothing to copy here. Only set `SUPABASE_JWKS_URL` /
 
 B2 decision (see [docs/03-decision-log.md](docs/03-decision-log.md)): **no AI
 provider is chosen, so no key is needed.** The intake parser calls an
-`LLMClient` (`api/app/intake/llm.py`) whose default is `DummyLLM`, a
+`LLMClient` (`backend/app/intake/llm.py`) whose default is `DummyLLM`, a
 deterministic rule-based stand-in. **Only listing text is parsed; photos are
 just photos** — attached to the listing as `photo_urls` and never sent to a
 model.
@@ -145,15 +145,31 @@ service**, backed by Supabase. Fastest path to a shippable, iterable URL,
 git-push deploy, and a preview URL per branch for free. No AWS, no VPC, no
 IAM — there's no prize for infra work in a hackathon.
 
-`vercel.json` already routes `/v1/*`, `/docs`, and `/openapi.json` to the
-Python function and everything else to the static `web/` page — nothing to
-configure on that side.
+The repo uses Vercel's [zero-config FastAPI layout](https://vercel.com/docs/frameworks/backend/fastapi),
+so there's no `vercel.json`:
+
+- `main.py` at the root is the entrypoint Vercel auto-detects. It imports the
+  app from `backend/`, and the app serves `/v1/*`, `/docs` and
+  `/openapi.json`.
+- `requirements.txt` at the root is what Vercel installs. It also uses the
+  `fastapi` entry to detect the framework. Keep it in sync with
+  `backend/pyproject.toml`.
+- `public/` is served straight from Vercel's CDN at `/`, without going through
+  the function.
+- The service lives in `backend/`, not `api/`, because Vercel treats a
+  top-level `api/` folder as file-based functions, which clashes with the app.
 
 1. vercel.com → sign up with GitHub.
 2. **Add New → Project** → import `Hackatum-26/marketplace`.
-3. **Framework Preset: Other.** Leave build/output settings empty.
-4. Deploy.
-5. **Settings → Environment Variables** — add these (tick Production +
+3. **Framework Preset: FastAPI.** Leave build/output settings empty. If the
+   project already exists with "Other", change it under Settings → Build and
+   Deployment.
+4. Settings → **Deployment Protection** → turn off **Vercel Authentication**
+   for production. While it's on, every request, `/v1/*` included, redirects
+   to a Vercel login page. Your browser gets through because you're logged
+   in; Team A's app does not.
+5. Deploy.
+6. **Settings → Environment Variables** — add these (tick Production +
    Preview for each):
 
    | Variable | Value |
@@ -171,17 +187,17 @@ configure on that side.
 Vercel's GitHub app deploys on push on its own. `.github/workflows/ci.yml` is
 CI only (lint, tests, contract validation), separate from the deploy.
 
-**Known risk:** Vercel's Python functions have a request-duration cap. Today
-nothing calls a model (the parser runs on the dummy), so nothing is at risk.
-Once an AI provider is chosen, the LLM **text** parse (`app/intake/parser.py`)
-is the one call that could approach it — photos are never parsed. If it trips,
-the Dockerfile under `api/` already runs the same app as a long-lived container — moving just that service to
-Fly.io or Railway is a ~10-minute change that doesn't touch the frontend or
-the contract.
+**Request duration:** on the Hobby plan Vercel's Python functions get up to
+300 s per request. Today nothing calls a model (the parser runs on the dummy),
+and once an AI provider is chosen only the listing **text** is parsed —
+photos never are — so 300 s is plenty. If it ever isn't, the Dockerfile under
+`backend/` runs the same app as a long-lived container — moving just that
+service to Fly.io or Railway is a ~10-minute change that doesn't touch the
+frontend or the contract.
 
 | Piece | Platform | Why |
 | ----- | -------- | --- |
-| Postgres + auth + RLS | Supabase (Frankfurt) | PostGIS + row-level security out of the box, EU data residency |
+| Postgres + auth + RLS | Supabase (Ireland, eu-west-1) | PostGIS + row-level security out of the box, EU data residency |
 | API + static web | Vercel (one project) | git-push deploy, preview URL per branch, fastest to iterate |
 | Escape hatch for the API only | Fly.io / Railway, from the existing Dockerfile | if serverless timeouts bite on LLM text parsing, once a provider is chosen |
 
@@ -193,15 +209,16 @@ the contract.
 | - | ---- | ---------- |
 | 1 | Supabase project + schema | **done**: `0001` + `0002` applied; flip the auto-expose toggle |
 | 2 | Verify RLS: two orgs, confirm neither reads the other's requirements | 1 |
-| 3 | `SupabaseRepository` in `api/app/repository.py` — the stubs are there | 1 |
+| 3 | `SupabaseRepository` in `backend/app/repository.py` — the stubs are there | 1 |
 | 4 | Web app build | nothing |
 | 5 | Dealer pages: new listing, my listings, confirm reservation | 4 |
 | 6 | Charity pages: requirements, ranked matches, reserve | 4 |
 | 7 | Seed offers as a migration (`0003_seed_de.sql`) | 1 |
 
-The mock server Team A needs **already exists** — `MOCK_MODE=true` serves the
-frozen contract. Fill `MockRepository` from `contract/fixtures/` and B1's
-17:30 deliverable is done without a database.
+The mock server Team A needs **exists and is filled in**: with
+`MOCK_MODE=true`, B2's `MockRepository` serves the frozen contract from
+`contract/fixtures/`, matcher included, with no database. What's left for Team
+A is reaching it, which means turning off Vercel Authentication (section 3).
 
 ### B2 — intake + matching
 
@@ -220,7 +237,7 @@ Nothing in B2 needs a key or a database.
 
 ## Contract rules
 
-`contract/openapi.yaml` is frozen at **16:30**. `api/app/schemas.py` is its
+`contract/openapi.yaml` is frozen at **16:30**. `backend/app/schemas.py` is its
 Pydantic mirror — **change both or neither**, and tell Team A.
 
 Four conventions the schema enforces so they can't drift:

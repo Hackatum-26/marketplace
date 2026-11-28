@@ -1,5 +1,6 @@
-api/.venv/
-api/tests/
+backend/.venv/
+backend/tests/
+backend/Dockerfile
 .venv/
 __pycache__/
 *.py[cod]

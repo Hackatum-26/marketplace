@@ -1,7 +1,7 @@
 services:
   api:
     build:
-      context: ./api
+      context: ./backend
     ports:
       - "8000:8000"
     environment:
@@ -18,6 +18,6 @@ services:
       # Live-reload the contract without rebuilding, and keep a single copy
       # of taxonomy/regions shared with the repo.
       - ./contract:/contract:ro
-      - ./api/app:/app/app
+      - ./backend/app:/app/app
     command:
       ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]

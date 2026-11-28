@@ -9,10 +9,10 @@ confirms or overrides · **Open** = needs a decision.
 
 ---
 
-### D9 — Reason strings live in `web/i18n/en.json`, params set by the matcher · Decided · 2026-11-28
+### D9 — Reason strings live in `public/i18n/en.json`, params set by the matcher · Decided · 2026-11-28
 
 - **What:** there is one English source for `match.reason.*`:
-  `web/i18n/en.json`. The duplicate `contract/i18n/en.json` was removed. The
+  `public/i18n/en.json`. The duplicate `contract/i18n/en.json` was removed. The
   matcher (`REASON_PARAMS` in `scoring.py`) defines the codes and their params,
   and the strings follow it.
 - **Params now:** `within_radius {distance_km}` (renamed from `km` to match
@@ -23,7 +23,7 @@ confirms or overrides · **Open** = needs a decision.
 - **Why:** two files with different param names rendered raw `{date}`-style
   placeholders. A test now fails if a code has no string or a string uses a
   param the matcher does not send.
-- **Touches:** `web/i18n/en.json` (three keys added, none changed), test in
+- **Touches:** `public/i18n/en.json` (three keys added, none changed), test in
   `test_matching.py`.
 
 ### D8 — German mock offers around Munich · Assumed · 2026-11-28

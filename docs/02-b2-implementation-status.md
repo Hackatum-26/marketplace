@@ -4,7 +4,7 @@ Why things are the way they are: [03-decision-log.md](03-decision-log.md).
 
 Status: ✅ done and tested · 🟡 partial · ⬜ not started
 
-Test run: `cd api && .venv/Scripts/python -m pytest -q` → **125 passed**, no
+Test run: `cd backend && .venv/Scripts/python -m pytest -q` → **125 passed**, no
 API key or database needed. `ruff check app tests` is clean.
 
 ## 0. B2 roadmap (README) — scorecard
@@ -14,7 +14,7 @@ API key or database needed. `ruff check app tests` is clean.
 | 1 | Taxonomy JSON, versioned, per-country attributes | ✅ |
 | 2 | Intake parser: listing text → `ItemSpec`, validated against taxonomy. **Redefined:** the LLM parses text only; photos are attached to the listing as they are, never analysed | ✅ runs end to end on the **dummy provider**; no AI provider is chosen yet, so no real model has been run |
 | 3 | Normaliser: unit + currency conversion, attribute cleanup, embeddings | ✅ (embeddings are lexical, see 3.7) |
-| 4 | Matcher v1: hard constraints, score, plain-language reasons, radius from region | ✅ (English strings in `web/i18n/en.json`, decision D9) |
+| 4 | Matcher v1: hard constraints, score, plain-language reasons, radius from region | ✅ (English strings in `public/i18n/en.json`, decision D9) |
 | 5 | Unit tests on fixtures (mandatory) | ✅ |
 | 6 | Matcher v2: fair allocation, lot combining (optional) | ⬜ |
 
@@ -32,7 +32,7 @@ flowchart TB
         V["parser.validate_against_taxonomy"]
         PV["parser.parse_text_validated<br/>extract → clean → validate → retry"]
         D["intake/llm.py DummyLLM<br/>default provider"]
-        I18N["web/i18n/en.json<br/>reason strings"]
+        I18N["public/i18n/en.json<br/>reason strings"]
         FX["contract/fixtures/offers.json"]
     end
 
@@ -216,7 +216,7 @@ category suggestions) → `ParseResult(parsed, problems, attempts)`.
 `validate_against_taxonomy`: category exists (else suggestions) → unit matches
 → no unknown attributes → required present → types and enum values.
 
-Try it from `api/`:
+Try it from `backend/`:
 `.venv/Scripts/python -c "from app.intake.parser import parse_text_validated as p; print(p('800 kg TMT sariya 12mm Fe500', country='IN'))"`
 
 ## 4. Tests

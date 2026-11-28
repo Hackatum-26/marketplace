@@ -9,7 +9,7 @@ offline site app (Team A) via the shared `/v1` contract below.
 ## Quick start
 
 ```bash
-cd api
+cd backend
 uv venv --python 3.12
 uv pip install -e ".[dev]"
 .venv/Scripts/python -m pytest -q
@@ -26,7 +26,10 @@ contract/          frozen API contract — change only with Team A's knowledge
   openapi.yaml     the /v1 spec
   taxonomy/        versioned categories + per-country attributes
   regions/         one config per country (IN, DE)
-api/app/
+main.py            Vercel entrypoint — imports the app from backend/
+requirements.txt   Vercel's install list — keep in sync with backend/pyproject.toml
+public/            static status page, served by Vercel's CDN at /
+backend/app/
   schemas.py       Pydantic mirror of openapi.yaml
   auth.py          Supabase JWT -> Principal (org_id, role)
   repository.py    Protocol + Mock/Supabase implementations

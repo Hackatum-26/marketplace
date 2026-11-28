@@ -1,0 +1,9 @@
+# Vercel installs from this root file; it also uses the fastapi entry here to
+# detect the framework. Keep in sync with backend/pyproject.toml.
+fastapi>=0.115
+pydantic>=2.9
+pydantic-settings>=2.6
+httpx>=0.27
+anthropic>=0.40
+supabase>=2.10
+pyjwt[crypto]>=2.9
