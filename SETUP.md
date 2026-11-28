@@ -25,14 +25,10 @@ body isn't filled in.
   `/v1/matches/{id}/reserve`, `/v1/changes` → routed, `501`
 - Interactive docs at `http://localhost:8000/docs`
 
-## Tooling gaps on this machine
+## Tooling
 
-Python 3.15, `uv`, Docker, and Node are installed. Still **missing**:
-
-| Tool | Needed for | Install |
-| ---- | ---------- | ------- |
-| Supabase CLI | local DB, migrations, type gen | `npm i -g supabase` |
-| `gh` | PRs from the terminal | `winget install GitHub.cli` |
+Python 3.15, `uv`, Docker, Node, the Supabase CLI, and `gh` are all installed.
+Nothing left to set up locally — what's left is the external accounts below.
 
 ## Decisions that need a human in a browser
 
@@ -54,10 +50,9 @@ instead of another trip to the SQL Editor.
    later.
 2. Database → Extensions → enable **postgis**. (One-time dashboard step —
    the CLI doesn't manage extensions.)
-3. Install the CLI and apply the migration from the repo root:
+3. The CLI is already installed. From the repo root:
 
    ```bash
-   npm i -g supabase
    supabase login                       # opens a browser to generate a token
    supabase link --project-ref <ref>    # <ref> is in the project URL / Settings > General
    supabase db push                     # applies supabase/migrations/0001_init.sql
@@ -161,7 +156,7 @@ the contract.
 | 1 | Supabase project + `supabase db push` | nothing — **do this first** |
 | 2 | Verify RLS: two orgs, confirm neither reads the other's requirements | 1 |
 | 3 | `SupabaseRepository` in `api/app/repository.py` — the stubs are there | 1 |
-| 4 | Web app build (Node is installed) | nothing |
+| 4 | Web app build | nothing |
 | 5 | Dealer pages: new listing, my listings, confirm reservation | 4 |
 | 6 | Charity pages: requirements, ranked matches, reserve | 4 |
 | 7 | Seed offers as a migration (`0002_seed_de.sql`) | 1 |
