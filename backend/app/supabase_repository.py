@@ -467,7 +467,9 @@ class SupabaseRepository:
         with self._tx() as cur:
             cur.execute(
                 f"select {_REQUIREMENT_COLUMNS} from public.requirements "
-                "where country_code = %s and status = any(%s) order by created_at, id",
+                # status is the requirement_status enum: compare as text, as
+                # list_requirement_reservations does (enum = text[] errors).
+                "where country_code = %s and status::text = any(%s) order by created_at, id",
                 (country_code.upper(), [s.value for s in OPEN_REQUIREMENT_STATUSES]),
             )
             return [_requirement(r) for r in cur.fetchall()]

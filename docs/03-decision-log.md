@@ -66,7 +66,10 @@ confirms or overrides · **Open** = needs a decision.
 - **What:** `app/validation.py` checks the category, unit, attribute keys,
   types, enum values and item country for every requirement and offer.
   Attributes are cleaned first and stored cleaned.
-  - Offers must state their required attributes; requirements need not.
+  - Missing required attributes never reject. A requirement can ask for
+    "any brick", and B1's dealer form sends `attributes: {}` when the
+    category is picked by hand. For offers they are a warning
+    (`offer_warnings`), not an error.
   - A bad requirement is `rejected` (`invalid_item_spec`, with its problems),
     which the contract already allows.
   - A bad offer is a 422 listing every problem. This replaces the partial

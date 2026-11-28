@@ -480,3 +480,40 @@ def test_requirement_reservations_are_private_to_the_requester(repo):
         with pytest.raises(HTTPException) as exc:
             repo.list_requirement_reservations(rid, org_id=org)
         assert exc.value.status_code == 404
+
+
+# --------------------------------------------------------------------------
+# Matcher v2 / reverse matching reads (B2, D14/D15) — run on both stores, so
+# CI's api-postgres job exercises the SQL (status is an enum column).
+# --------------------------------------------------------------------------
+
+
+def test_open_requirements_spans_orgs_and_skips_closed(repo):
+    other_org = "d0000000-0000-4000-8000-000000000001"  # seeded, so the FK holds
+    mine, theirs = _cement_requirement(), _cement_requirement(org_id=other_org)
+    repo.upsert_requirements([mine], org_id=ORG)
+    repo.upsert_requirements([theirs], org_id=str(theirs.org_id))
+    done = _cement_requirement().model_copy(update={"status": "fulfilled"})
+    repo.upsert_requirements([done], org_id=ORG)
+    found = {r.id for r in repo.open_requirements(country_code="IN")}
+    assert {mine.id, theirs.id} <= found
+    assert done.id not in found
+    assert all(r.country_code == "DE" for r in repo.open_requirements(country_code="DE"))
+
+
+def test_get_requirement_is_owner_only(repo):
+    req = _cement_requirement()
+    repo.upsert_requirements([req], org_id=ORG)
+    assert repo.get_requirement(str(req.id), org_id=ORG).id == req.id
+    with pytest.raises(HTTPException) as exc:
+        repo.get_requirement(str(req.id), org_id=str(uuid4()))
+    assert exc.value.status_code == 404
+
+
+def test_get_org_offer_is_owner_only(repo):
+    offer = next(o for o in repo.list_offers(country_code="IN") if o.id == CEMENT_DADAR)
+    assert repo.get_org_offer(str(CEMENT_DADAR), org_id=str(offer.org_id)).id == CEMENT_DADAR
+    for org in (str(uuid4()), "not-a-uuid"):
+        with pytest.raises(HTTPException) as exc:
+            repo.get_org_offer(str(CEMENT_DADAR), org_id=org)
+        assert exc.value.status_code == 404

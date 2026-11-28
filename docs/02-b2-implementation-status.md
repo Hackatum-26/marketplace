@@ -4,7 +4,7 @@ Why things are the way they are: [03-decision-log.md](03-decision-log.md).
 
 Status: ✅ done and tested · 🟡 partial · ⬜ not started
 
-Test run: `cd backend && .venv/Scripts/python -m pytest -q` → **239 passed** (34 Postgres tests skip without `TEST_DATABASE_URL`), no
+Test run: `cd backend && .venv/Scripts/python -m pytest -q` → **243 passed** (37 Postgres tests skip without `TEST_DATABASE_URL`), no
 API key or database needed. `ruff check app tests` is clean.
 
 ## 0. B2 roadmap (README) — scorecard
@@ -235,8 +235,10 @@ Try it from `backend/`:
 One rule set for intake, `POST /v1/requirements:batch` and `POST /v1/offers`:
 category exists for the country · unit is the category's unit · no unknown
 attribute keys · types and enum values · item country = record country.
-Offers must also state required attributes; requirements need not ("any
-brick"). Attributes are cleaned first ("fe500" → "Fe500") and stored cleaned.
+Missing required attributes never reject: a requirement can ask for "any
+brick", and the dealer form can list a hand-picked category with no attributes
+(`offer_warnings` reports them for the form to prompt). Attributes are cleaned
+first ("fe500" → "Fe500") and stored cleaned.
 A bad requirement comes back `rejected` with `invalid_item_spec` and its
 problems; a bad offer is a 422 listing every problem.
 

@@ -15,6 +15,7 @@ from app.validation import (
     clean_offer,
     clean_requirement,
     offer_problems,
+    offer_warnings,
     requirement_problems,
     spec_problems,
 )
@@ -85,10 +86,12 @@ def test_unknown_category_suggests_the_closest():
     assert "closest: steel.rebar" in problem
 
 
-def test_requirement_may_omit_required_attributes():
-    # A charity can ask for "any rebar"; an offer must say which.
+def test_missing_required_attributes_never_reject():
+    # A charity can ask for "any rebar"; a dealer can list without details.
     assert requirement_problems(_req(attributes={})) == []
-    assert "missing_required" in codes(offer_problems(_offer(attributes={})))
+    assert offer_problems(_offer(attributes={})) == []
+    assert "missing_required" in codes(offer_warnings(_offer(attributes={})))
+    assert offer_warnings(_offer(attributes={"diameter_mm": 12})) == []
 
 
 def test_cleaning_fixes_spelling_before_validation():
@@ -143,8 +146,14 @@ def test_offer_endpoint_check_lists_every_problem():
     assert exc.value.status_code == 422
     detail = exc.value.detail
     assert isinstance(detail, str)  # the web app shows it as text
-    assert "unit_mismatch" in detail and "bad_enum" in detail and "missing_required" in detail
+    assert "unit_mismatch" in detail and "bad_enum" in detail
+    assert "missing_required" not in detail  # a warning, not an error
 
 
 def test_valid_offer_passes():
     _check_against_taxonomy(_offer(attributes={"diameter_mm": 12, "grade": "Fe500"}))
+
+
+def test_dealer_form_offer_without_attributes_passes():
+    # Dealer.tsx sends `attributes: {}` when the category is picked by hand.
+    _check_against_taxonomy(_offer(category="brick.clay.solid", unit=Unit.PCS, attributes={}))

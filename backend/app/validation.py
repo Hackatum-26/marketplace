@@ -8,10 +8,11 @@ Before validation, attributes are cleaned (`normalise.clean_attributes`):
 "fe500" → "Fe500", "12 mm" → 12, "yes" → true. What is stored is the cleaned
 form.
 
-Offers and requirements differ in one rule: an offer must state its required
-attributes (it describes a real item); a requirement may leave them out (a
-charity can ask for "any brick"). Unknown attributes, wrong types, bad enum
-values and the wrong unit are rejected for both.
+Missing required attributes do not reject anything: a requirement may leave
+them out (a charity can ask for "any brick"), and so may an offer, because the
+dealer form can submit a hand-picked category with no attributes. For offers
+they are reported by `offer_warnings` instead. Unknown attributes, wrong
+types, bad enum values and the wrong unit are rejected for both.
 """
 
 from fastapi import HTTPException
@@ -119,14 +120,32 @@ def clean_offer(offer: Offer) -> Offer:
 
 
 def offer_problems(offer: Offer) -> list[str]:
+    """Errors that reject an offer. Missing required attributes are not among
+    them (see `offer_warnings`): the dealer form can submit an offer with a
+    hand-picked category and no attributes, and the matcher treats an
+    attribute the offer does not state as no conflict."""
     spec = offer.item_spec
     return _country_problems(offer.country_code, spec) + spec_problems(
         spec.category,
         offer.quantity_available.unit,
         spec.attributes,
         country=offer.country_code,
+        require_attributes=False,
+    )
+
+
+def offer_warnings(offer: Offer) -> list[str]:
+    """What would make the listing better but does not block it: required
+    attributes the offer leaves out (the web form can prompt for them)."""
+    spec = offer.item_spec
+    full = spec_problems(
+        spec.category,
+        offer.quantity_available.unit,
+        spec.attributes,
+        country=offer.country_code,
         require_attributes=True,
     )
+    return [p for p in full if p.startswith("missing_required")]
 
 
 def split_problem(text: str) -> dict:
