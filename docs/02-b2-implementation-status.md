@@ -4,7 +4,7 @@ Why things are the way they are: [03-decision-log.md](03-decision-log.md).
 
 Status: ✅ done and tested · 🟡 partial · ⬜ not started
 
-Test run: `cd backend && .venv/Scripts/python -m pytest -q` → **254 passed** (38 Postgres tests skip without `TEST_DATABASE_URL`), no
+Test run: `cd backend && .venv/Scripts/python -m pytest -q` → **250 passed** (42 Postgres tests skip without `TEST_DATABASE_URL`), no
 API key or database needed. `ruff check app tests` is clean.
 
 ## 0. B2 roadmap (README) — scorecard
@@ -309,7 +309,7 @@ match that would 409 and a reserved pair claims no share. 100 × 100 ≈ 1.5 s.
 | `test_validation.py` | 15 | every rule, cleaning, batch rejection in order, offer 422 |
 | `test_allocation.py` | 19 | reverse matching, lot combining, fairness, priority, no over-allocation, plan + reserve over HTTP |
 | `test_parser.py` | 32 | parsing, cleanup, retry, review flag, photos attached not parsed |
-| `test_repository.py` (B1 + B2) | 47 | mock and Postgres stores |
+| `test_repository.py` (B1 + B2) | 51 | mock and Postgres stores |
 | B1 tests | 35 | contract shape, auth, web endpoints, intake endpoint, sign-up |
 
 ## 5. Still open
