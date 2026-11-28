@@ -6,6 +6,8 @@ services:
       - "8000:8000"
     environment:
       MOCK_MODE: "${MOCK_MODE:-true}"
+      DATA_BACKEND: "${DATA_BACKEND:-mock}"
+      SUPABASE_DB_URL: "${SUPABASE_DB_URL:-}"
       CONTRACT_DIR: /contract
       SUPABASE_URL: "${SUPABASE_URL:-}"
       SUPABASE_PUBLISHABLE_KEY: "${SUPABASE_PUBLISHABLE_KEY:-}"

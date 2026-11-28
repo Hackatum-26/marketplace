@@ -1,8 +1,15 @@
-"""MockRepository on the real fixtures in contract/fixtures/offers.json.
+"""Both repositories on the real fixtures in contract/fixtures/offers.json.
+
+Every test runs against MockRepository, and against SupabaseRepository when
+TEST_DATABASE_URL points at a database built from supabase/migrations and
+supabase/seed.sql (e.g. `supabase db start` locally:
+postgresql://postgres:postgres@127.0.0.1:54322/postgres). Each Supabase test
+starts from a freshly reseeded database, so both start from the same state.
 
 The clock is pinned so the fixture expiry dates stay valid whenever this runs.
 """
 
+import os
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
@@ -11,9 +18,12 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from app.auth import MOCK_PRINCIPAL
+from app.config import CONTRACT_DIR
 from app.main import app
 from app.repository import MockRepository
 from app.schemas import GeoPoint, ItemSpec, MaterialRequirement, Quantity, Unit
+
+TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "")
 
 NOW = datetime(2026, 11, 28, 12, 0, tzinfo=UTC)
 ORG = MOCK_PRINCIPAL.org_id
@@ -44,9 +54,28 @@ def _cement_requirement(kg: float = 500, org_id: str = ORG) -> MaterialRequireme
     )
 
 
-@pytest.fixture
-def repo() -> MockRepository:
-    return MockRepository(clock=lambda: NOW)
+def _reseed(url: str) -> None:
+    import psycopg
+
+    seed = (CONTRACT_DIR.parent / "supabase" / "seed.sql").read_text(encoding="utf-8")
+    with psycopg.connect(url, autocommit=True) as conn:
+        conn.execute(
+            "truncate public.changes, public.matches, public.requirements, public.offers,"
+            " public.org_members, public.orgs, public.regions restart identity cascade"
+        )
+        conn.execute(seed)
+
+
+@pytest.fixture(params=["mock", "supabase"])
+def repo(request):
+    if request.param == "mock":
+        return MockRepository(clock=lambda: NOW)
+    if not TEST_DATABASE_URL:
+        pytest.skip("set TEST_DATABASE_URL to run against Postgres")
+    from app.supabase_repository import SupabaseRepository
+
+    _reseed(TEST_DATABASE_URL)
+    return SupabaseRepository(TEST_DATABASE_URL, clock=lambda: NOW)
 
 
 def test_fixtures_load(repo):
@@ -83,6 +112,70 @@ def test_upsert_is_idempotent(repo):
     assert repo.upsert_requirements([req], org_id=ORG)[0].status == "unchanged"
     changed = req.model_copy(update={"priority": 3})
     assert repo.upsert_requirements([changed], org_id=ORG)[0].status == "updated"
+
+
+def test_upsert_rejects_reusing_another_orgs_requirement_id(repo):
+    dealer = "d0000000-0000-4000-8000-000000000011"  # a fixture org, so the FK holds
+    theirs = _cement_requirement(org_id=dealer)
+    assert repo.upsert_requirements([theirs], org_id=dealer)[0].status == "created"
+
+    hijack = theirs.model_copy(update={"org_id": UUID(ORG), "priority": 3})
+    [result] = repo.upsert_requirements([hijack], org_id=ORG)
+    assert result.status == "rejected"
+    assert result.error.code == "id_conflict"
+    assert [r.priority for r in repo.list_requirements(org_id=dealer)] == [theirs.priority]
+
+
+def test_concurrent_reservations_cannot_oversell(repo, monkeypatch):
+    import threading
+    import time
+
+    import app.repository
+    import app.supabase_repository
+
+    # Hold each reservation open between reading the offer and writing it, so
+    # without row locks both would read 250 kg free and both would succeed.
+    for module in (app.repository, app.supabase_repository):
+        real = module.apply_reservation
+
+        def slow(*args, _real=real, **kwargs):
+            time.sleep(0.3)
+            return _real(*args, **kwargs)
+
+        monkeypatch.setattr(module, "apply_reservation", slow)
+
+    reqs = [_cement_requirement(kg=250), _cement_requirement(kg=250)]
+    repo.upsert_requirements(reqs, org_id=ORG)
+    on_donation = [
+        next(
+            m
+            for m in repo.list_matches(str(r.id), org_id=ORG, limit=20)
+            if m.offer_id == CEMENT_DONATION_BANDRA
+        )
+        for r in reqs
+    ]
+
+    # The donation has 250 kg; two charities race for 200 kg each.
+    start = threading.Barrier(len(on_donation))
+    outcomes = []
+
+    def reserve(match):
+        start.wait()
+        try:
+            repo.reserve_match(str(match.id), Quantity(value=200, unit=Unit.KG), org_id=ORG)
+            outcomes.append(200)
+        except HTTPException as exc:
+            outcomes.append(exc.status_code)
+
+    threads = [threading.Thread(target=reserve, args=(m,)) for m in on_donation]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+
+    assert sorted(outcomes) == [200, 409]
+    [donation] = [o for o in repo.list_offers(country_code="IN") if o.id == CEMENT_DONATION_BANDRA]
+    assert donation.quantity_reserved.value == 200
 
 
 def test_upsert_rejects_other_orgs_requirement(repo):
@@ -138,7 +231,8 @@ def test_reserve_flow_fulfils_requirement(repo):
 
     # 3. Reserve that; requirement is fulfilled and gets no more matches.
     repo.reserve_match(str(matches[CEMENT_DADAR].id), Quantity(value=250, unit=Unit.KG), org_id=ORG)
-    assert repo._requirements[req.id].status == "fulfilled"
+    stored = {r.id: r for r in repo.list_requirements(org_id=ORG)}
+    assert stored[req.id].status == "fulfilled"
     assert repo.list_matches(str(req.id), org_id=ORG, limit=20) == []
 
 
@@ -161,9 +255,8 @@ def test_reserve_conflicts(repo):
     assert status_of(50) == 409  # same match twice
 
 
-def test_end_to_end_over_http(monkeypatch):
+def test_end_to_end_over_http(repo, monkeypatch):
     """The demo loop through the real routes: post requirement → matches → reserve."""
-    repo = MockRepository(clock=lambda: NOW)
     import app.routers.matches as matches_router
     import app.routers.requirements as requirements_router
 

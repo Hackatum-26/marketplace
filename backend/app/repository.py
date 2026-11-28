@@ -1,7 +1,8 @@
 """Data access behind one Protocol so Team A can integrate before Supabase is live.
 
-MOCK_MODE=true serves contract/fixtures/; MOCK_MODE=false goes to Supabase.
-Both must satisfy the same Protocol, so swapping one for the other is a
+DATA_BACKEND=mock serves contract/fixtures/ from memory; DATA_BACKEND=supabase
+persists in Postgres (app.supabase_repository). Both satisfy the same Protocol
+and share the reservation rules below, so swapping one for the other is a
 config change and never an app change.
 """
 
@@ -46,12 +47,7 @@ class Repository(Protocol):
 
     def list_offers(self, *, country_code: str) -> list[Offer]: ...
 
-
-def _not_implemented(what: str) -> HTTPException:
-    return HTTPException(
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail=f"{what} is not implemented yet",
-    )
+    def list_requirements(self, *, org_id: str) -> list[MaterialRequirement]: ...
 
 
 def _not_found(what: str) -> HTTPException:
@@ -67,6 +63,117 @@ def _parse_uuid(value: str) -> UUID | None:
         return UUID(str(value))
     except ValueError:
         return None
+
+
+def _rejected(req: MaterialRequirement, code: str, message: str) -> BatchItemResult:
+    return BatchItemResult(
+        id=req.id,
+        status="rejected",
+        error=ApiError(code=code, message=message, i18n_key=f"error.{code}"),
+    )
+
+
+def org_mismatch(req: MaterialRequirement) -> BatchItemResult:
+    return _rejected(req, "org_mismatch", "requirement org_id does not match the caller's org")
+
+
+def id_conflict(req: MaterialRequirement) -> BatchItemResult:
+    # Another org already owns this id. Rejecting keeps one org from
+    # overwriting another's requirement by reusing its id.
+    return _rejected(req, "id_conflict", "requirement id is already in use")
+
+
+def parse_cursor(since: str | None) -> int:
+    """The change-feed cursor is opaque to clients; here it is a sequence number."""
+    if since in (None, ""):
+        return 0
+    invalid = HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="invalid cursor")
+    try:
+        after = int(since)
+    except ValueError as exc:
+        raise invalid from exc
+    if after < 0:
+        raise invalid
+    return after
+
+
+def apply_reservation(
+    match: Match,
+    req: MaterialRequirement,
+    offer: Offer,
+    quantity: Quantity,
+    now: datetime,
+) -> tuple[Offer, MaterialRequirement, Match]:
+    """Validate a reservation and return the updated offer, requirement and match.
+
+    Pure, so the in-memory and Postgres repositories enforce identical rules.
+    Raises 409 when the match, offer or requirement can't take the quantity.
+    """
+    if match.status != MatchStatus.PROPOSED:
+        raise _conflict(f"match is already {match.status}")
+
+    req_unit = req.quantity_required.unit
+    try:
+        wanted = convert_quantity(quantity, req_unit).value
+    except ValueError as exc:
+        raise _conflict(str(exc)) from exc
+    if wanted <= 0:
+        raise _conflict("quantity must be positive")
+
+    remaining = offer_remaining(offer, req_unit) or 0.0
+    if offer.status != OfferStatus.ACTIVE or wanted > remaining:
+        raise _conflict("offer no longer has that quantity available")
+    if wanted > requirement_outstanding(req):
+        raise _conflict("quantity exceeds what the requirement still needs")
+
+    # Offer: add to reserved, in the offer's own unit.
+    offer_unit = offer.quantity_available.unit
+    reserved_before = (
+        convert_quantity(offer.quantity_reserved, offer_unit).value
+        if offer.quantity_reserved
+        else 0.0
+    )
+    reserved_after = (
+        reserved_before
+        + convert_quantity(Quantity(value=wanted, unit=req_unit), offer_unit).value
+    )
+    offer = offer.model_copy(
+        update={
+            "quantity_reserved": Quantity(value=reserved_after, unit=offer_unit),
+            "status": (
+                OfferStatus.RESERVED
+                if reserved_after >= offer.quantity_available.value
+                else OfferStatus.ACTIVE
+            ),
+            "updated_at": now,
+        }
+    )
+
+    # Requirement: a reservation counts toward fulfilment.
+    fulfilled_before = (
+        convert_quantity(req.quantity_fulfilled, req_unit).value if req.quantity_fulfilled else 0.0
+    )
+    fulfilled_after = fulfilled_before + wanted
+    req = req.model_copy(
+        update={
+            "quantity_fulfilled": Quantity(value=fulfilled_after, unit=req_unit),
+            "status": (
+                RequirementStatus.FULFILLED
+                if fulfilled_after >= req.quantity_required.value
+                else RequirementStatus.PARTIALLY_MATCHED
+            ),
+            "updated_at": now,
+        }
+    )
+
+    match = match.model_copy(
+        update={
+            "status": MatchStatus.RESERVED,
+            "quantity_matched": Quantity(value=wanted, unit=req_unit),
+            "offer": offer,
+        }
+    )
+    return offer, req, match
 
 
 class MockRepository:
@@ -119,26 +226,18 @@ class MockRepository:
         with self._lock:
             for req in requirements:
                 if str(req.org_id) != str(org_id):
-                    results.append(
-                        BatchItemResult(
-                            id=req.id,
-                            status="rejected",
-                            error=ApiError(
-                                code="org_mismatch",
-                                message="requirement org_id does not match the caller's org",
-                                i18n_key="error.org_mismatch",
-                            ),
-                        )
-                    )
+                    results.append(org_mismatch(req))
                     continue
 
                 existing = self._requirements.get(req.id)
-                if existing is None:
+                if existing is not None and str(existing.org_id) != str(org_id):
+                    results.append(id_conflict(req))
+                elif existing is None:
                     stored = req.model_copy(update={"created_at": now, "updated_at": now})
                     self._requirements[req.id] = stored
                     self._record("requirement", stored, "create", org_id=str(org_id))
                     results.append(BatchItemResult(id=req.id, status="created"))
-                elif _same_content(existing, req):
+                elif same_content(existing, req):
                     results.append(BatchItemResult(id=req.id, status="unchanged"))
                 else:
                     stored = req.model_copy(
@@ -161,6 +260,10 @@ class MockRepository:
     def list_offers(self, *, country_code: str) -> list[Offer]:
         code = country_code.upper()
         return [o for o in self._offers.values() if o.country_code == code]
+
+    def list_requirements(self, *, org_id: str) -> list[MaterialRequirement]:
+        with self._lock:
+            return [r for r in self._requirements.values() if str(r.org_id) == str(org_id)]
 
     # -- matches ------------------------------------------------------------
 
@@ -191,79 +294,14 @@ class MockRepository:
             if match is None:
                 raise _not_found("match")
             req = self._owned_requirement(match.requirement_id, org_id)
-            if match.status != MatchStatus.PROPOSED:
-                raise _conflict(f"match is already {match.status}")
-
-            offer = self._offers[match.offer_id]
-            req_unit = req.quantity_required.unit
-            try:
-                wanted = convert_quantity(quantity, req_unit).value
-            except ValueError as exc:
-                raise _conflict(str(exc)) from exc
-            if wanted <= 0:
-                raise _conflict("quantity must be positive")
-
-            remaining = offer_remaining(offer, req_unit) or 0.0
-            if offer.status != OfferStatus.ACTIVE or wanted > remaining:
-                raise _conflict("offer no longer has that quantity available")
-            if wanted > requirement_outstanding(req):
-                raise _conflict("quantity exceeds what the requirement still needs")
-
-            now = self._clock()
-
-            # Offer: add to reserved, in the offer's own unit.
-            offer_unit = offer.quantity_available.unit
-            reserved_before = (
-                convert_quantity(offer.quantity_reserved, offer_unit).value
-                if offer.quantity_reserved
-                else 0.0
+            offer, req, match = apply_reservation(
+                match, req, self._offers[match.offer_id], quantity, self._clock()
             )
-            reserved_after = (
-                reserved_before
-                + convert_quantity(Quantity(value=wanted, unit=req_unit), offer_unit).value
-            )
-            offer = offer.model_copy(
-                update={
-                    "quantity_reserved": Quantity(value=reserved_after, unit=offer_unit),
-                    "status": (
-                        OfferStatus.RESERVED
-                        if reserved_after >= offer.quantity_available.value
-                        else OfferStatus.ACTIVE
-                    ),
-                    "updated_at": now,
-                }
-            )
+
             self._offers[offer.id] = offer
             self._record("offer", offer, "update", org_id=None)
-
-            # Requirement: a reservation counts toward fulfilment in the mock.
-            fulfilled_before = (
-                convert_quantity(req.quantity_fulfilled, req_unit).value
-                if req.quantity_fulfilled
-                else 0.0
-            )
-            fulfilled_after = fulfilled_before + wanted
-            req = req.model_copy(
-                update={
-                    "quantity_fulfilled": Quantity(value=fulfilled_after, unit=req_unit),
-                    "status": (
-                        RequirementStatus.FULFILLED
-                        if fulfilled_after >= req.quantity_required.value
-                        else RequirementStatus.PARTIALLY_MATCHED
-                    ),
-                    "updated_at": now,
-                }
-            )
             self._requirements[req.id] = req
             self._record("requirement", req, "update", org_id=str(req.org_id))
-
-            match = match.model_copy(
-                update={
-                    "status": MatchStatus.RESERVED,
-                    "quantity_matched": Quantity(value=wanted, unit=req_unit),
-                    "offer": offer,
-                }
-            )
             self._matches[match.id] = match
             self._record("match", match, "update", org_id=str(req.org_id))
             return match
@@ -275,19 +313,7 @@ class MockRepository:
         the start of the log. The caller only sees public events (offers) and
         events for its own org. The cursor is opaque to clients; here it is
         the log sequence number."""
-        if since in (None, ""):
-            after = 0
-        else:
-            try:
-                after = int(since)
-            except ValueError as exc:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST, detail="invalid cursor"
-                ) from exc
-            if after < 0:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST, detail="invalid cursor"
-                )
+        after = parse_cursor(since)
         limit = max(1, min(limit, 500))
 
         with self._lock:
@@ -301,37 +327,16 @@ class MockRepository:
         return ChangesPage(changes=page, next_cursor=next_cursor, has_more=len(visible) > limit)
 
 
-def _same_content(a: MaterialRequirement, b: MaterialRequirement) -> bool:
+def same_content(a: MaterialRequirement, b: MaterialRequirement) -> bool:
     ignore = {"created_at", "updated_at"}
     return a.model_dump(exclude=ignore) == b.model_dump(exclude=ignore)
 
 
-class SupabaseRepository:
-    """Real implementation. Owned by B1.
-
-    Pass the caller's JWT, not the service-role key, on any path that reads
-    tenant rows — row-level security is the tenant boundary and the
-    service-role key bypasses it entirely.
-    """
-
-    def upsert_requirements(
-        self, requirements: list[MaterialRequirement], *, org_id: str
-    ) -> list[BatchItemResult]:
-        raise _not_implemented("supabase upsert_requirements")
-
-    def list_matches(self, requirement_id: str, *, org_id: str, limit: int) -> list[Match]:
-        raise _not_implemented("supabase list_matches")
-
-    def reserve_match(self, match_id: str, quantity: Quantity, *, org_id: str) -> Match:
-        raise _not_implemented("supabase reserve_match")
-
-    def get_changes(self, *, since: str | None, org_id: str, limit: int) -> ChangesPage:
-        raise _not_implemented("supabase get_changes")
-
-    def list_offers(self, *, country_code: str) -> list[Offer]:
-        raise _not_implemented("supabase list_offers")
-
-
 @lru_cache
 def get_repository() -> Repository:
-    return MockRepository() if get_settings().mock_mode else SupabaseRepository()
+    settings = get_settings()
+    if settings.data_backend == "supabase":
+        from app.supabase_repository import SupabaseRepository
+
+        return SupabaseRepository(settings.supabase_db_url)
+    return MockRepository()

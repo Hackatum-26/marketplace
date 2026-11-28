@@ -13,17 +13,29 @@ uv pip install -e ".[dev]"
 .venv/Scripts/python -m uvicorn app.main:app --reload
 ```
 
-`MOCK_MODE=true` is the default, so the API boots with **no Supabase and no
-API keys**. All 7 contract endpoints answer in mock mode, served by
-`MockRepository` from `contract/fixtures/` (B2).
+The defaults (`MOCK_MODE=true`, `DATA_BACKEND=mock`) boot the API with **no
+Supabase and no API keys**. All 7 contract endpoints answer, served by B2's
+`MockRepository` from `contract/fixtures/`. Interactive docs at
+`http://localhost:8000/docs`.
 
-- `GET /v1/health` → works
-- `GET /v1/regions/{country}` → works (IN, DE)
-- `GET /v1/taxonomy?country=XX` → works, country-filtered attributes
-- `/v1/requirements:batch`, `/v1/requirements/{id}/matches`,
-  `/v1/matches/{id}/reserve`, `/v1/changes` → work in mock mode;
-  `SupabaseRepository` still returns `501`
-- Interactive docs at `http://localhost:8000/docs`
+Two independent switches:
+
+| Variable | Values | Controls |
+| -------- | ------ | -------- |
+| `MOCK_MODE` | `true` / `false` | `true` skips login: every request acts as the demo charity org (`auth.MOCK_PRINCIPAL`). `false` requires a Supabase bearer token. |
+| `DATA_BACKEND` | `mock` / `supabase` | `mock` keeps data in process memory. It resets on restart and **isn't shared between Vercel instances**, so a reservation can vanish on the next request. `supabase` persists in Postgres via `SUPABASE_DB_URL` (`app/supabase_repository.py`). |
+
+**Running against a real database locally** (needs Docker):
+
+```bash
+supabase db start          # from the repo root: Postgres on :54322, migrations + seed.sql
+cd backend
+TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
+  .venv/Scripts/python -m pytest -q   # repository tests run on mock AND Postgres
+```
+
+Without `TEST_DATABASE_URL`, the Postgres variants are skipped. CI runs them in
+the `api-postgres` job, so `SupabaseRepository` can't drift from the mock.
 
 ## Tooling
 
@@ -85,6 +97,10 @@ instead of another trip to the SQL Editor.
      `private` schema, policies scoped to named roles, grants reset to only
      what policies allow. Signed-out visitors can read `regions` and nothing
      else.
+   - `0003_repository_state.sql`: the verbatim `item_spec`, nullable
+     reserved/fulfilled quantities, and public (`org_id` null) offer events
+     that `SupabaseRepository` needs
+   - `seed.sql`: 2 regions, 7 demo orgs, 16 demo offers
 
    **Every new table needs its own grants** in the same migration that creates
    it. Grant per role and per action, matching its policies. Never use
@@ -101,10 +117,17 @@ instead of another trip to the SQL Editor.
      row-level security, never goes in a browser bundle. Same role the
      service_role key used to have.
    - No JWT secret to copy — see the auth note below.
-5. Seed ~30 offers around a German city (confirm which with the team —
-   Munich was the placeholder, pick wherever Habitat Germany actually has a
-   presence). Write this as `supabase/migrations/0003_seed_de.sql` rather
-   than pasting it into the dashboard, so it stays reproducible.
+5. Demo data lives in `supabase/seed.sql`, **generated** from B2's
+   `contract/fixtures/offers.json` and `contract/regions/*.json`, so the mock
+   and the database hold the same 16 offers. After changing a fixture:
+
+   ```bash
+   cd backend && .venv/Scripts/python scripts/generate_seed.py   # CI fails if you forget
+   ```
+
+   Apply it to the hosted project with `supabase db push --remote
+   --include-seed --yes`. The seed is idempotent, so a second run adds
+   nothing.
 
 **The one thing to get right:** `org_id` and `role` must land in the JWT's
 `app_metadata`, not `user_metadata` — users can edit their own
@@ -176,7 +199,9 @@ so there's no `vercel.json`:
 
    | Variable | Value |
    | -------- | ----- |
-   | `MOCK_MODE` | `true` (keep this until `SupabaseRepository` is actually implemented) |
+   | `MOCK_MODE` | `true` until the web app has login. Team A integrates without a token. |
+   | `DATA_BACKEND` | `supabase`, so reservations persist across Vercel instances |
+   | `SUPABASE_DB_URL` | Dashboard → **Connect** → **Transaction pooler** (port 6543), with your database password filled in |
    | `SUPABASE_URL` | from step 1 above |
    | `SUPABASE_PUBLISHABLE_KEY` | from step 1 above |
    | `SUPABASE_SECRET_KEY` | from step 1 above |
@@ -211,16 +236,16 @@ frontend or the contract.
 | - | ---- | ---------- |
 | 1 | Supabase project + schema | **done**: `0001` + `0002` applied; flip the auto-expose toggle |
 | 2 | Verify RLS: two orgs, confirm neither reads the other's requirements | 1 |
-| 3 | `SupabaseRepository` in `backend/app/repository.py` — the stubs are there | 1 |
+| 3 | `SupabaseRepository` | **done**: `backend/app/supabase_repository.py`, passes B2's repository tests on Postgres |
 | 4 | Web app build | nothing |
 | 5 | Dealer pages: new listing, my listings, confirm reservation | 4 |
 | 6 | Charity pages: requirements, ranked matches, reserve | 4 |
-| 7 | Seed offers as a migration (`0003_seed_de.sql`) | 1 |
+| 7 | Seed data | **done**: `supabase/seed.sql`, generated from the fixtures |
 
-The mock server Team A needs **exists and is filled in**: with
-`MOCK_MODE=true`, B2's `MockRepository` serves the frozen contract from
-`contract/fixtures/`, matcher included, with no database. What's left for Team
-A is reaching it, which means turning off Vercel Authentication (section 3).
+Team A's integration target is the deployed API with `MOCK_MODE=true` (no
+token needed) and `DATA_BACKEND=supabase`. Their requirements and
+reservations persist, and the dealer and charity pages will read the same
+rows.
 
 ### B2 — intake + matching
 

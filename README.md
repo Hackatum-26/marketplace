@@ -32,14 +32,18 @@ public/            static status page, served by Vercel's CDN at /
 backend/app/
   schemas.py       Pydantic mirror of openapi.yaml
   auth.py          Supabase JWT -> Principal (org_id, role)
-  repository.py    Protocol + Mock/Supabase implementations
+  repository.py    Protocol, MockRepository, shared reservation rules
+  supabase_repository.py  Postgres implementation (DATA_BACKEND=supabase)
   contract_store.py  loads taxonomy + region config
   normalise.py     unit + currency conversion into SI/minor units
   intake/parser.py   listing text -> ItemSpec (B2); photos attached, not parsed
   intake/llm.py      AI provider boundary — dummy until a provider is chosen
   matching/scoring.py  hard constraints + weighted score (B2)
   routers/         one module per contract endpoint
+backend/scripts/generate_seed.py  builds supabase/seed.sql from the fixtures
 supabase/migrations/  schema, RLS policies, PostGIS indexes
+supabase/seed.sql     demo data, generated; never edit by hand
+supabase/config.jsonc local Supabase stack (`supabase db start`)
 ```
 
 ## Team

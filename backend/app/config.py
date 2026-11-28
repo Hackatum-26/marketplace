@@ -1,6 +1,7 @@
 import os
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -32,7 +33,15 @@ CONTRACT_DIR = _find_contract_dir()
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
+    # Skip bearer-token auth and act as the demo principal (auth.MOCK_PRINCIPAL).
     mock_mode: bool = True
+    # Where data lives, independent of auth: "mock" keeps fixtures in process
+    # memory, which does not survive across serverless instances; "supabase"
+    # persists in Postgres via supabase_db_url.
+    data_backend: Literal["mock", "supabase"] = "mock"
+    # Postgres connection string. On Vercel use the transaction pooler URL
+    # (port 6543) from the dashboard's Connect panel.
+    supabase_db_url: str = ""
 
     supabase_url: str = ""
     # New Supabase key names: publishable (client-safe, replaces anon) and

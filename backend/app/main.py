@@ -29,4 +29,8 @@ app.include_router(changes.router, prefix="/v1", tags=["changes"])
 
 @app.get("/v1/health")
 def health() -> dict:
-    return {"status": "ok", "mock_mode": settings.mock_mode}
+    return {
+        "status": "ok",
+        "mock_mode": settings.mock_mode,
+        "data_backend": settings.data_backend,
+    }
