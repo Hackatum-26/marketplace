@@ -231,21 +231,39 @@ so there's no `vercel.json`:
    | `MOCK_MODE` | `true` | `true` |
    | `DATA_BACKEND` | `supabase` | `mock` |
    | `SUPABASE_DB_URL` | Transaction pooler URL (below) | — |
-   | `SUPABASE_URL` | `https://<ref>.supabase.co` | — |
+   | `SUPABASE_URL` | `https://<ref>.supabase.co` | same |
+   | `SUPABASE_PUBLISHABLE_KEY` | `sb_publishable_…` | same |
 
-   - `MOCK_MODE=true` lets Team A call the API without a login token, until
-     the web app has login.
+   - `MOCK_MODE=true` keeps requests **without** a token working as the demo
+     charity, which is how Team A's app calls the API. Requests **with** a
+     token are always verified and act as that user's org.
    - `SUPABASE_DB_URL`: Supabase → **Connect** → **Transaction pooler**, port
      **6543**, password filled in and URL-encoded (`@` → `%40`), plus
      `?sslmode=require`. Not the direct connection: that one is IPv6-only and
      unreachable from Vercel.
-   - `SUPABASE_URL` is only read once `MOCK_MODE=false`, to find the JWKS that
-     verifies login tokens.
+   - `SUPABASE_URL` + `SUPABASE_PUBLISHABLE_KEY` turn on sign-in. The browser
+     gets both from `GET /v1/config`, and the API uses the URL to find the
+     keys that verify login tokens. Without them, the web app only offers
+     "continue as demo charity". The publishable key is public by design.
    - Previews get `DATA_BACKEND=mock` and no database URL, so they can never
      write to the production database.
-   - Don't add `SUPABASE_SECRET_KEY`: nothing reads it, and it bypasses
-     row-level security. `SUPABASE_PUBLISHABLE_KEY` gets added when the
-     browser needs it for login.
+   - **Never** add `SUPABASE_SECRET_KEY` to Vercel: the server doesn't read it,
+     and it bypasses row-level security. It's only needed locally, to create
+     the demo accounts (below).
+
+7. **Demo accounts.** In Supabase → Authentication → Sign In / Providers, turn
+   off **Allow new users to sign up**, so only these accounts exist. Then, with
+   `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SUPABASE_DB_URL` and
+   `DEMO_PASSWORD` in `backend/.env` (gitignored):
+
+   ```bash
+   cd backend && .venv/Scripts/python scripts/create_demo_users.py
+   ```
+
+   This creates `doel-charity@example.org` (the demo charity's org, so it
+   sees Team A's requirements) and `doel-dealer1…6@example.org` (one per
+   seeded dealer; 1–3 Mumbai area, 4–6 Munich area), all with
+   `DEMO_PASSWORD`. Rerunning updates them instead of duplicating.
 
 **You don't need GitHub Actions secrets or a deploy workflow for this** —
 Vercel's GitHub app deploys on push on its own. `.github/workflows/ci.yml` is
