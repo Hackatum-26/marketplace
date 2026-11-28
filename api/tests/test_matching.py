@@ -390,7 +390,9 @@ def test_every_reason_code_has_an_english_string():
     from app.config import CONTRACT_DIR
     from app.matching.scoring import REASON_PARAMS
 
-    strings = json.loads((CONTRACT_DIR / "i18n" / "en.json").read_text(encoding="utf-8"))
+    # The web app's English file is the one place reason strings live.
+    en = CONTRACT_DIR.parent / "web" / "i18n" / "en.json"
+    strings = json.loads(en.read_text(encoding="utf-8"))
     for code, params in REASON_PARAMS.items():
         text = strings[f"match.reason.{code}"]
         placeholders = set(re.findall(r"{(\w+)}", text))

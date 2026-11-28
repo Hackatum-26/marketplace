@@ -1,8 +1,10 @@
 # B2 — what is implemented right now
 
+Why things are the way they are: [03-decision-log.md](03-decision-log.md).
+
 Status: ✅ done and tested · 🟡 partial · ⬜ not started
 
-Test run: `cd api && .venv/Scripts/python -m pytest -q` → **124 passed**, no
+Test run: `cd api && .venv/Scripts/python -m pytest -q` → **125 passed**, no
 API key or database needed. `ruff check app tests` is clean.
 
 ## 0. B2 roadmap (README) — scorecard
@@ -12,7 +14,7 @@ API key or database needed. `ruff check app tests` is clean.
 | 1 | Taxonomy JSON, versioned, per-country attributes | ✅ |
 | 2 | Intake parser: listing text → `ItemSpec`, validated against taxonomy. **Redefined:** the LLM parses text only; photos are attached to the listing as they are, never analysed | ✅ runs end to end on the **dummy provider**; no AI provider is chosen yet, so no real model has been run |
 | 3 | Normaliser: unit + currency conversion, attribute cleanup, embeddings | ✅ (embeddings are lexical, see 3.7) |
-| 4 | Matcher v1: hard constraints, score, plain-language reasons, radius from region | ✅ (English strings in `contract/i18n/en.json`) |
+| 4 | Matcher v1: hard constraints, score, plain-language reasons, radius from region | ✅ (English strings in `web/i18n/en.json`, decision D9) |
 | 5 | Unit tests on fixtures (mandatory) | ✅ |
 | 6 | Matcher v2: fair allocation, lot combining (optional) | ⬜ |
 
@@ -30,7 +32,7 @@ flowchart TB
         V["parser.validate_against_taxonomy"]
         PV["parser.parse_text_validated<br/>extract → clean → validate → retry"]
         D["intake/llm.py DummyLLM<br/>default provider"]
-        I18N["contract/i18n/en.json<br/>reason strings"]
+        I18N["web/i18n/en.json<br/>reason strings"]
         FX["contract/fixtures/offers.json"]
     end
 
@@ -123,9 +125,9 @@ per SI unit. `price = null` is a donation (this part is in the contract).
 
 | Signal | Weight | Value | Reason code (params) |
 |---|---|---|---|
-| distance | 0.40 | `1 − d / radius` | `within_radius` (`km`) |
+| distance | 0.40 | `1 − d / radius` | `within_radius` (`distance_km`) |
 | price | 0.25 | donation 1 · `1 − offer_unit / budget_unit` · no budget 0.5 | `donation` · `price_under_budget` (`percent_below_budget`) · `price` (`amount_minor`, `currency`) |
-| expiry | 0.20 | `1 − days_left / 30` | `expires_soon` (`days`) |
+| expiry | 0.20 | `1 − days_left / 30` | `expires_soon` (`days`, `date`) |
 | batch | 0.15 | `min(1, remaining / outstanding)` | `covers_requirement` (`percent`) |
 
 `score = Σ(weight × value) / Σ(weights present)`; missing data never lowers a
@@ -224,7 +226,7 @@ Try it from `api/`:
 | `test_normalise.py` | 17 | units, bag size, money, FX, attribute cleanup |
 | `test_embeddings.py` | 16 | vectors, top suggestion for 10 phrasings, no false hits |
 | `test_matching.py` | 39 | every constraint and signal, ranking, match ids, reason codes ↔ `en.json` |
-| `test_repository.py` | 14 | fixtures, idempotency, tenancy, reserve flow, conflicts, change feed, HTTP end to end |
+| `test_repository.py` | 15 | IN + DE fixtures, idempotency, tenancy, reserve flow, conflicts, change feed, HTTP end to end |
 | `test_parser.py` | 32 | validation, cleanup, retry with suggestions, review flag, photos attached not parsed, dummy provider extraction |
 | `test_contract.py` (existing) | 6 | contract shape |
 

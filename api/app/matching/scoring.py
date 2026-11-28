@@ -52,14 +52,14 @@ NUMERIC_TOLERANCE = 0.02
 NEUTRAL = 0.5
 
 # Every reason code the matcher can emit, with the params it carries. The apps
-# render `match.reason.<code>` from contract/i18n/en.json; a test keeps the
+# render `match.reason.<code>` from web/i18n/en.json; a test keeps the
 # three (this table, the emitted reasons, the strings) in sync.
 REASON_PARAMS: dict[str, frozenset[str]] = {
-    "within_radius": frozenset({"km"}),
+    "within_radius": frozenset({"distance_km"}),
     "donation": frozenset(),
     "price_under_budget": frozenset({"percent_below_budget"}),
     "price": frozenset({"amount_minor", "currency"}),
-    "expires_soon": frozenset({"days"}),
+    "expires_soon": frozenset({"days", "date"}),
     "covers_requirement": frozenset({"percent"}),
     "exact_category": frozenset(),
 }
@@ -245,7 +245,7 @@ def _signals(
         value = 1.0 - d / region.match_radius_m if region.match_radius_m > 0 else 1.0
         out["distance"] = (
             _clamp(value),
-            MatchReason(code="within_radius", params={"km": round(d / 1000, 1)}),
+            MatchReason(code="within_radius", params={"distance_km": round(d / 1000, 1)}),
         )
 
     # Price: donation = 1, at budget = 0, no budget = neutral.
@@ -282,7 +282,14 @@ def _signals(
         days = max(0.0, (_utc(offer.available_until) - now).total_seconds() / 86_400)
         out["expiry"] = (
             _clamp(1.0 - days / EXPIRY_HORIZON_DAYS),
-            MatchReason(code="expires_soon", params={"days": math.floor(days)}),
+            MatchReason(
+                code="expires_soon",
+                params={
+                    "days": math.floor(days),
+                    # UTC date; the app formats it for the viewer's locale.
+                    "date": _utc(offer.available_until).date().isoformat(),
+                },
+            ),
         )
 
     # Batch: share of the outstanding need this one offer covers.

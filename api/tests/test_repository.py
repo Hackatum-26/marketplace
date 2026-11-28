@@ -51,7 +51,30 @@ def repo() -> MockRepository:
 
 def test_fixtures_load(repo):
     assert len(repo.list_offers(country_code="IN")) == 10
-    assert repo.list_offers(country_code="DE") == []
+    assert len(repo.list_offers(country_code="DE")) == 6
+    assert repo.list_offers(country_code="FR") == []
+
+
+def test_german_fixtures_match_within_munich_radius(repo):
+    munich = GeoPoint(lat=48.1374, lon=11.5755)
+    req = MaterialRequirement(
+        id=uuid4(),
+        org_id=UUID(ORG),
+        country_code="DE",
+        item_spec=ItemSpec(
+            id=uuid4(),
+            taxonomy_version="1.0.0",
+            category="cement.opc",
+            quantity=Quantity(value=500, unit=Unit.KG),
+            country_code="DE",
+        ),
+        quantity_required=Quantity(value=500, unit=Unit.KG),
+        location=munich,
+    )
+    repo.upsert_requirements([req], org_id=ORG)
+    matched = {m.offer_id for m in repo.list_matches(str(req.id), org_id=ORG, limit=20)}
+    # Pasing is in, the Nuremberg depot (~150 km) is outside the 75 km DE radius
+    assert matched == {UUID("0f000000-0000-4000-8000-000000000011")}
 
 
 def test_upsert_is_idempotent(repo):
@@ -185,7 +208,7 @@ def _all_changes(repo, org=ORG, since=None):
 
 def test_initial_snapshot_contains_all_offers(repo):
     changes, _ = _all_changes(repo)
-    assert [c.entity for c in changes] == ["offer"] * 10
+    assert [c.entity for c in changes] == ["offer"] * 16
     assert all(c.op == "create" and c.payload for c in changes)
 
 

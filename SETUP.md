@@ -146,8 +146,7 @@ CI only (lint, tests, contract validation), separate from the deploy.
 nothing calls a model (the parser runs on the dummy), so nothing is at risk.
 Once an AI provider is chosen, the LLM **text** parse (`app/intake/parser.py`)
 is the one call that could approach it — photos are never parsed. If it trips,
-the Dockerfile under `api/` already
-runs the same app as a long-lived container — moving just that service to
+the Dockerfile under `api/` already runs the same app as a long-lived container — moving just that service to
 Fly.io or Railway is a ~10-minute change that doesn't touch the frontend or
 the contract.
 

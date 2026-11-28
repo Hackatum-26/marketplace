@@ -38,7 +38,7 @@ flowchart LR
         openapi["openapi.yaml"]
         tax["taxonomy/taxonomy.v1.json"]
         reg["regions/IN.json, DE.json"]
-        i18n["i18n/en.json<br/>reason strings"]
+        i18n["web/i18n/en.json<br/>reason strings"]
     end
 
     db[("Supabase<br/>Postgres + PostGIS + RLS")]
@@ -121,10 +121,14 @@ The plug-in points, and their state:
 5. **Taxonomy and regions** ✅ served through `contract_store`.
 6. **`get_changes`** ✅ in `MockRepository` (snapshot + cursor); still `501`
    in `SupabaseRepository` (B1).
-7. **Reason strings** ✅ `contract/i18n/en.json` — both apps render
+7. **Reason strings** ✅ `web/i18n/en.json` (one source; params defined by
+   the matcher, see decision D9) — both apps render
    `match.reason.<code>` from it.
 
-Mock data lives in `contract/fixtures/offers.json` (10 offers around Mumbai).
+Mock data lives in `contract/fixtures/offers.json` (10 offers around Mumbai,
+6 around Munich).
+
+B2 architecture decisions: [03-decision-log.md](03-decision-log.md).
 In mock mode all 7 contract endpoints answer; none return `501`.
 
 ## 4. Rules that cross the boundary
