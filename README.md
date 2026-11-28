@@ -6,6 +6,11 @@ offline site app (Team A) via the shared `/v1` contract below.
 
 **Setup, task split, and deployment decisions: [SETUP.md](SETUP.md).**
 
+Status and design: B1 [status](docs/04-b1-status.md) ·
+[architecture](docs/05-b1-architecture.md) · B2
+[status](docs/02-b2-implementation-status.md) ·
+[decisions](docs/03-decision-log.md) · [system overview](docs/01-architecture-overview.md).
+
 ## Quick start
 
 ```bash

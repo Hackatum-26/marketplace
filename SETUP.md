@@ -39,10 +39,7 @@ the `api-postgres` job, so `SupabaseRepository` can't drift from the mock.
 
 ## Seeing changes before production
 
-Three stages. A change only reaches the next one when the previous one
-looks right.
-
-**1. Live on your machine** (seconds). From the repo root:
+**Live on your machine.** From the repo root:
 
 ```bash
 supabase db start                       # once; local Postgres with migrations + seed
@@ -59,20 +56,14 @@ it to use in-memory mock data. `PORT=8010` picks another port.
 To start the local data over: `supabase db reset --local` (migrations +
 seed).
 
-**2. Preview URL per branch** (about a minute). Work happens on a branch, not
-`main`. Every pushed branch gets its own Vercel preview deployment, linked
-from the commit on GitHub and listed under Deployments in Vercel. Previews
-keep Vercel Authentication on, so only team members logged into Vercel see
-them.
+**Then production.** Work is pushed straight to `main`, which deploys.
+There's no preview step. CI (lint, tests on mock and Postgres, contract
+checks) runs on every push, so a red run is the signal to fix forward
+quickly.
 
-Previews should **not** write to the production database. In Vercel →
-Settings → Environment Variables, give the **Preview** environment
-`DATA_BACKEND=mock` and give `SUPABASE_DB_URL` to **Production** only. The
-trade-off: preview data lives in memory and can reset between requests. For
-anything that depends on persistence, use stage 1.
-
-**3. Production** (`main`). A branch is fast-forwarded into `main` only after
-its preview has been checked. `main` is what Team A and the demo use.
+If a branch does get pushed, Vercel builds a preview for it. Give the
+**Preview** environment `DATA_BACKEND=mock` and no `SUPABASE_DB_URL`, so a
+preview can never write to the production database.
 
 ## Tooling
 
@@ -231,21 +222,30 @@ so there's no `vercel.json`:
    to a Vercel login page. Your browser gets through because you're logged
    in; Team A's app does not.
 5. Deploy.
-6. **Settings → Environment Variables** — add these (tick Production +
-   Preview for each):
+6. **Settings → Environment Variables.** Set each variable only for the
+   environments listed. Anything not listed here isn't read by the code, so
+   don't add it.
 
-   | Variable | Value |
-   | -------- | ----- |
-   | `MOCK_MODE` | `true` until the web app has login. Team A integrates without a token. |
-   | `DATA_BACKEND` | `supabase`, so reservations persist across Vercel instances |
-   | `SUPABASE_DB_URL` | Dashboard → **Connect** → **Transaction pooler** (port 6543), with your database password filled in |
-   | `SUPABASE_URL` | from step 1 above |
-   | `SUPABASE_PUBLISHABLE_KEY` | from step 1 above |
-   | `SUPABASE_SECRET_KEY` | from step 1 above |
+   | Variable | Production | Preview |
+   | -------- | ---------- | ------- |
+   | `MOCK_MODE` | `true` | `true` |
+   | `DATA_BACKEND` | `supabase` | `mock` |
+   | `SUPABASE_DB_URL` | Transaction pooler URL (below) | — |
+   | `SUPABASE_URL` | `https://<ref>.supabase.co` | — |
 
-   Nothing to add for auth — the API derives the JWKS URL from
-   `SUPABASE_URL`. Add `SUPABASE_JWKS_URL` / `SUPABASE_JWT_ISSUER` only if
-   the Supabase project turns out to be on legacy HS256.
+   - `MOCK_MODE=true` lets Team A call the API without a login token, until
+     the web app has login.
+   - `SUPABASE_DB_URL`: Supabase → **Connect** → **Transaction pooler**, port
+     **6543**, password filled in and URL-encoded (`@` → `%40`), plus
+     `?sslmode=require`. Not the direct connection: that one is IPv6-only and
+     unreachable from Vercel.
+   - `SUPABASE_URL` is only read once `MOCK_MODE=false`, to find the JWKS that
+     verifies login tokens.
+   - Previews get `DATA_BACKEND=mock` and no database URL, so they can never
+     write to the production database.
+   - Don't add `SUPABASE_SECRET_KEY`: nothing reads it, and it bypasses
+     row-level security. `SUPABASE_PUBLISHABLE_KEY` gets added when the
+     browser needs it for login.
 
 **You don't need GitHub Actions secrets or a deploy workflow for this** —
 Vercel's GitHub app deploys on push on its own. `.github/workflows/ci.yml` is

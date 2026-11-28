@@ -68,9 +68,9 @@ flowchart LR
 
 | Piece | Owner | Lives in |
 |---|---|---|
-| Web pages (dealer, charity) | B1 | web app (not scaffolded yet) |
+| Web pages (dealer, charity) | B1 | `public/` (status page live; dealer and charity pages next) |
 | Supabase schema, RLS, auth | B1 | `supabase/migrations/`, `backend/app/auth.py` |
-| `SupabaseRepository` | B1 | `backend/app/repository.py` |
+| `SupabaseRepository` | B1 | `backend/app/supabase_repository.py` ([deep dive](05-b1-architecture.md)) |
 | REST routers | B1 | `backend/app/routers/` |
 | Taxonomy JSON | **B2** | `contract/taxonomy/` |
 | Intake parser | **B2** | `backend/app/intake/parser.py` |
