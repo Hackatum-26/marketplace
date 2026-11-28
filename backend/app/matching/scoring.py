@@ -8,6 +8,11 @@ Two stages, kept apart on purpose:
 
 Radius comes from the region config, never a constant here.
 
+Distance is road distance when an OpenRouteService key is configured
+(app/matching/routing.py, decision D11), otherwise straight line. Straight
+line is never longer than the road, so it doubles as a cheap pre-filter: only
+offers already inside the radius as the crow flies are sent to the router.
+
 Price semantics (assumption, the contract does not say): `Offer.price` is the
 price for the whole `quantity_available` lot and `MaterialRequirement.max_price`
 is the budget for the whole `quantity_required`. Both are compared per SI unit,
@@ -19,6 +24,7 @@ import math
 from datetime import UTC, datetime
 from uuid import NAMESPACE_URL, UUID, uuid5
 
+from app.matching.routing import DistanceProvider, Route, get_router
 from app.normalise import convert_quantity
 from app.schemas import (
     Match,
@@ -55,7 +61,9 @@ NEUTRAL = 0.5
 # render `match.reason.<code>` from web/src/i18n/en.json; a test keeps the
 # three (this table, the emitted reasons, the strings) in sync.
 REASON_PARAMS: dict[str, frozenset[str]] = {
-    "within_radius": frozenset({"distance_km"}),
+    # by_road: True when distance_km is road distance; drive_min is the drive
+    # time by road, or None for straight line.
+    "within_radius": frozenset({"distance_km", "by_road", "drive_min"}),
     "donation": frozenset(),
     "price_under_budget": frozenset({"percent_below_budget"}),
     "price": frozenset({"amount_minor", "currency"}),
@@ -65,6 +73,12 @@ REASON_PARAMS: dict[str, frozenset[str]] = {
 }
 
 _MATCH_NAMESPACE = uuid5(NAMESPACE_URL, "doel:match")
+
+# Road routes per offer id for the requirement being matched.
+Routes = dict[UUID, Route]
+
+# Sentinel: "look the router up from settings" (None means "no router").
+_DEFAULT = object()
 
 _CLOSED_REQUIREMENT = {RequirementStatus.FULFILLED, RequirementStatus.CANCELLED}
 
@@ -94,8 +108,19 @@ def _now(now: datetime | None) -> datetime:
     return _utc(now) or datetime.now(UTC)
 
 
-def distance_m(requirement: MaterialRequirement, offer: Offer) -> int | None:
-    """Metres between requirement and offer, or None if the requirement has no location."""
+def distance_m(
+    requirement: MaterialRequirement, offer: Offer, routes: "Routes | None" = None
+) -> int | None:
+    """Metres between requirement and offer: by road when a route is known,
+    else straight line. None if the requirement has no location."""
+    if requirement.location is None:
+        return None
+    if routes and offer.id in routes:
+        return routes[offer.id].distance_m
+    return straight_line_m(requirement, offer)
+
+
+def straight_line_m(requirement: MaterialRequirement, offer: Offer) -> int | None:
     if requirement.location is None:
         return None
     return haversine_m(
@@ -175,6 +200,7 @@ def passes_hard_constraints(
     region: RegionConfig,
     *,
     now: datetime | None = None,
+    routes: Routes | None = None,
 ) -> bool:
     """True if the offer can serve the requirement at all."""
     now = _now(now)
@@ -205,8 +231,8 @@ def passes_hard_constraints(
     if remaining is None or remaining <= 0:
         return False
 
-    # Where it is
-    d = distance_m(requirement, offer)
+    # Where it is (by road when known)
+    d = distance_m(requirement, offer, routes)
     if d is not None and d > region.match_radius_m:
         return False
 
@@ -234,18 +260,28 @@ def _signals(
     offer: Offer,
     region: RegionConfig,
     now: datetime,
+    routes: Routes | None = None,
 ) -> dict[str, tuple[float, MatchReason]]:
     """Each available signal as (value in 0..1, reason). Missing data → no entry."""
     unit = requirement.quantity_required.unit
     out: dict[str, tuple[float, MatchReason]] = {}
 
     # Distance: 1 at the site, 0 at the radius edge.
-    d = distance_m(requirement, offer)
+    d = distance_m(requirement, offer, routes)
     if d is not None:
         value = 1.0 - d / region.match_radius_m if region.match_radius_m > 0 else 1.0
+        route = (routes or {}).get(offer.id)
+        drive_min = round(route.duration_s / 60) if route and route.duration_s is not None else None
         out["distance"] = (
             _clamp(value),
-            MatchReason(code="within_radius", params={"distance_km": round(d / 1000, 1)}),
+            MatchReason(
+                code="within_radius",
+                params={
+                    "distance_km": round(d / 1000, 1),
+                    "by_road": route is not None,
+                    "drive_min": drive_min,
+                },
+            ),
         )
 
     # Price: donation = 1, at budget = 0, no budget = neutral.
@@ -315,6 +351,7 @@ def score_offer(
     region: RegionConfig,
     *,
     now: datetime | None = None,
+    routes: Routes | None = None,
 ) -> tuple[float, list[MatchReason]]:
     """Weighted score in [0, 1] over the available signals, plus one reason each.
 
@@ -322,7 +359,7 @@ def score_offer(
     so missing data never drags a score down. Reasons are sorted by weight,
     most important first.
     """
-    signals = _signals(requirement, offer, region, _now(now))
+    signals = _signals(requirement, offer, region, _now(now), routes)
 
     if not signals:
         return NEUTRAL, [MatchReason(code="exact_category", params={}, weight=1.0)]
@@ -349,8 +386,12 @@ def rank_offers(
     limit: int = 20,
     *,
     now: datetime | None = None,
+    routes: Routes | None = None,
 ) -> list[tuple[Offer, float, list[MatchReason]]]:
-    """Filter, score, sort best first (ties broken by offer id), truncate."""
+    """Filter, score, sort best first (ties broken by offer id), truncate.
+
+    `routes` holds road distances for some offers; the rest use straight line.
+    """
     if region.country_code != requirement.country_code:
         raise ValueError(
             f"region {region.country_code} does not match requirement country "
@@ -361,9 +402,9 @@ def rank_offers(
 
     now = _now(now)
     scored = [
-        (offer, *score_offer(requirement, offer, region, now=now))
+        (offer, *score_offer(requirement, offer, region, now=now, routes=routes))
         for offer in offers
-        if passes_hard_constraints(requirement, offer, region, now=now)
+        if passes_hard_constraints(requirement, offer, region, now=now, routes=routes)
     ]
     scored.sort(key=lambda row: (-row[1], str(row[0].id)))
     return scored[:limit]
@@ -382,6 +423,7 @@ def build_match(
     reasons: list[MatchReason],
     *,
     now: datetime | None = None,
+    routes: Routes | None = None,
 ) -> Match:
     unit = requirement.quantity_required.unit
     matched = min(requirement_outstanding(requirement), offer_remaining(offer, unit) or 0.0)
@@ -391,7 +433,7 @@ def build_match(
         offer_id=offer.id,
         offer=offer,
         score=round(score, 4),
-        distance_m=distance_m(requirement, offer),
+        distance_m=distance_m(requirement, offer, routes),
         reasons=reasons,
         quantity_matched=Quantity(value=matched, unit=unit),
         status=MatchStatus.PROPOSED,
@@ -407,10 +449,28 @@ def match_requirement(
     limit: int = 20,
     *,
     now: datetime | None = None,
+    router: DistanceProvider | None = _DEFAULT,  # type: ignore[assignment]
 ) -> list[Match]:
-    """rank_offers + build_match: what the repository calls."""
+    """What the repositories call: pre-filter by straight line, ask the router
+    for road distances of the survivors (one request), then rank and build.
+
+    `router` defaults to the configured one (`get_router()`, None without an
+    ORS key). Pass None to force straight line.
+    """
     now = _now(now)
+    if router is _DEFAULT:
+        router = get_router()
+
+    # Straight line <= road, so this drops nothing the road check would keep.
+    candidates = [o for o in offers if passes_hard_constraints(requirement, o, region, now=now)]
+
+    routes: Routes = {}
+    if router is not None and requirement.location is not None and candidates:
+        found = router.routes(requirement.location, [o.pickup_location for o in candidates])
+        routes = {o.id: r for o, r in zip(candidates, found, strict=True) if r is not None}
+
+    ranked = rank_offers(requirement, candidates, region, limit, now=now, routes=routes)
     return [
-        build_match(requirement, offer, score, reasons, now=now)
-        for offer, score, reasons in rank_offers(requirement, offers, region, limit, now=now)
+        build_match(requirement, offer, score, reasons, now=now, routes=routes)
+        for offer, score, reasons in ranked
     ]

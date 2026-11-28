@@ -4,7 +4,7 @@ Why things are the way they are: [03-decision-log.md](03-decision-log.md).
 
 Status: ✅ done and tested · 🟡 partial · ⬜ not started
 
-Test run: `cd backend && .venv/Scripts/python -m pytest -q` → **125 passed**, no
+Test run: `cd backend && .venv/Scripts/python -m pytest -q` → **176 passed** (23 Postgres tests skip without `TEST_DATABASE_URL`), no
 API key or database needed. `ruff check app tests` is clean.
 
 ## 0. B2 roadmap (README) — scorecard
@@ -117,6 +117,17 @@ conflict) · status `active` · not expired · `available_from` ≤ `needed_by` 
 quantity left > 0 in a compatible unit · within `region.match_radius_m` ·
 budget (same currency, price per unit ≤ budget per unit; donations pass).
 
+**Distance** (decision D11) is road distance from OpenRouteService when
+`ORS_API_KEY` is set, otherwise straight line:
+
+1. Filter by straight line first. It is never longer than the road, so this
+   is a safe pre-filter.
+2. One ORS matrix request for the survivors.
+3. Radius check and score again with the road value.
+
+Unroutable pairs, ORS errors and quota responses fall back to straight line.
+The results are cached (`app/matching/routing.py`).
+
 **Price assumption** (contract is silent): `Offer.price` is for the whole
 `quantity_available`, `max_price` for the whole `quantity_required`; compared
 per SI unit. `price = null` is a donation (this part is in the contract).
@@ -125,7 +136,7 @@ per SI unit. `price = null` is a donation (this part is in the contract).
 
 | Signal | Weight | Value | Reason code (params) |
 |---|---|---|---|
-| distance | 0.40 | `1 − d / radius` | `within_radius` (`distance_km`) |
+| distance | 0.40 | `1 − d / radius` (road `d` when known) | `within_radius` (`distance_km`, `by_road`, `drive_min`) |
 | price | 0.25 | donation 1 · `1 − offer_unit / budget_unit` · no budget 0.5 | `donation` · `price_under_budget` (`percent_below_budget`) · `price` (`amount_minor`, `currency`) |
 | expiry | 0.20 | `1 − days_left / 30` | `expires_soon` (`days`, `date`) |
 | batch | 0.15 | `min(1, remaining / outstanding)` | `covers_requirement` (`percent`) |
