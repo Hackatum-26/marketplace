@@ -9,10 +9,10 @@ confirms or overrides · **Open** = needs a decision.
 
 ---
 
-### D9 — Reason strings live in `public/i18n/en.json`, params set by the matcher · Decided · 2026-11-28
+### D9 — Reason strings live in `web/src/i18n/en.json`, params set by the matcher · Decided · 2026-11-28
 
 - **What:** there is one English source for `match.reason.*`:
-  `public/i18n/en.json`. The duplicate `contract/i18n/en.json` was removed. The
+  `web/src/i18n/en.json` (moved from `public/i18n/` with the React app). The duplicate `contract/i18n/en.json` was removed. The
   matcher (`REASON_PARAMS` in `scoring.py`) defines the codes and their params,
   and the strings follow it.
 - **Params now:** `within_radius {distance_km}` (renamed from `km` to match
@@ -23,7 +23,7 @@ confirms or overrides · **Open** = needs a decision.
 - **Why:** two files with different param names rendered raw `{date}`-style
   placeholders. A test now fails if a code has no string or a string uses a
   param the matcher does not send.
-- **Touches:** `public/i18n/en.json` (three keys added, none changed), test in
+- **Touches:** `web/src/i18n/en.json` (three keys added, none changed), test in
   `test_matching.py`.
 
 ### D8 — German mock offers around Munich · Assumed · 2026-11-28
@@ -116,6 +116,6 @@ confirms or overrides · **Open** = needs a decision.
 |---|---|---|
 | O1 | Which AI provider (D7)? | team |
 | O2 | Confirm price semantics (D4) | B1, B2, Team A |
-| O3 | Intake HTTP endpoint: B1's "new listing" page needs one. It is a contract change | B1, B2, tell Team A |
+| O3 | ~~Intake HTTP endpoint~~ Resolved: `POST /v1/intake:parse` (dealer or charity), a web-only addition outside the Team A contract, so no contract change | B1 |
 | O4 | Remove `SpecSource.photo_parse` in the next contract version (D6) | B2, Team A |
 | O5 | Real German seed city (D8) | team |

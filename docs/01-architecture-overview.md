@@ -38,7 +38,7 @@ flowchart LR
         openapi["openapi.yaml"]
         tax["taxonomy/taxonomy.v1.json"]
         reg["regions/IN.json, DE.json"]
-        i18n["public/i18n/en.json<br/>reason strings"]
+        i18n["web/src/i18n/en.json<br/>reason strings"]
     end
 
     db[("Supabase<br/>Postgres + PostGIS + RLS")]
@@ -68,7 +68,7 @@ flowchart LR
 
 | Piece | Owner | Lives in |
 |---|---|---|
-| Web pages (dealer, charity) | B1 | `public/` (status page live; dealer and charity pages next) |
+| Web pages (dealer, charity) | B1 | `web/` (React app: sign-in and charity page live, dealer page next) |
 | Supabase schema, RLS, auth | B1 | `supabase/migrations/`, `backend/app/auth.py` |
 | `SupabaseRepository` | B1 | `backend/app/supabase_repository.py` ([deep dive](05-b1-architecture.md)) |
 | REST routers | B1 | `backend/app/routers/` |
@@ -121,7 +121,7 @@ The plug-in points, and their state:
 5. **Taxonomy and regions** ✅ served through `contract_store`.
 6. **`get_changes`** ✅ in `MockRepository` (snapshot + cursor); still `501`
    in `SupabaseRepository` (B1).
-7. **Reason strings** ✅ `public/i18n/en.json` (one source; params defined by
+7. **Reason strings** ✅ `web/src/i18n/en.json` (one source; params defined by
    the matcher, see decision D9) — both apps render
    `match.reason.<code>` from it.
 

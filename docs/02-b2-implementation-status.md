@@ -14,7 +14,7 @@ API key or database needed. `ruff check app tests` is clean.
 | 1 | Taxonomy JSON, versioned, per-country attributes | ✅ |
 | 2 | Intake parser: listing text → `ItemSpec`, validated against taxonomy. **Redefined:** the LLM parses text only; photos are attached to the listing as they are, never analysed | ✅ runs end to end on the **dummy provider**; no AI provider is chosen yet, so no real model has been run |
 | 3 | Normaliser: unit + currency conversion, attribute cleanup, embeddings | ✅ (embeddings are lexical, see 3.7) |
-| 4 | Matcher v1: hard constraints, score, plain-language reasons, radius from region | ✅ (English strings in `public/i18n/en.json`, decision D9) |
+| 4 | Matcher v1: hard constraints, score, plain-language reasons, radius from region | ✅ (English strings in `web/src/i18n/en.json`, decision D9) |
 | 5 | Unit tests on fixtures (mandatory) | ✅ |
 | 6 | Matcher v2: fair allocation, lot combining (optional) | ⬜ |
 
@@ -32,7 +32,8 @@ flowchart TB
         V["parser.validate_against_taxonomy"]
         PV["parser.parse_text_validated<br/>extract → clean → validate → retry"]
         D["intake/llm.py DummyLLM<br/>default provider"]
-        I18N["public/i18n/en.json<br/>reason strings"]
+        I18N["web/src/i18n/en.json<br/>reason strings"]
+        EP["POST /v1/intake:parse<br/>web-only, not in the Team A contract"]
         FX["contract/fixtures/offers.json"]
     end
 
@@ -41,7 +42,6 @@ flowchart TB
     end
 
     subgraph todo["⬜ not started"]
-        EP["Intake HTTP endpoint<br/>(contract change)"]
         M2["Matcher v2"]
     end
 
@@ -54,7 +54,7 @@ flowchart TB
     V --> PV
     D --> PV
     LLM -. "plugs in via LLMClient" .-> PV
-    PV -. "would be exposed by" .-> EP
+    PV -- "exposed by" --> EP
     S -. "codes rendered via" .-> I18N
 ```
 
@@ -236,7 +236,6 @@ Try it from `backend/`:
 |---|---|---|
 | Choose an AI provider | team | Then implement `LLMClient` for it; nothing else in B2 changes. Leftover `ANTHROPIC_API_KEY` in `config.py`, `docker-compose.yml` and the `anthropic` dependency in `pyproject.toml` are unused until then |
 | Agree price semantics | B1 + B2 + Team A | Then note it in `openapi.yaml` |
-| Intake HTTP endpoint | B1 + B2, tell Team A | New endpoint = contract change |
 | Grade substitution (`Fe550` for `Fe500`) | B2 | Needs an "ordered" flag on enum attributes (contract change) |
 | Matcher v2: fair allocation, lot combining | B2, optional | Today two requirements can be proposed the same offer; reserve catches it with 409 |
 | Fixture dates | B2 | Offers expire Dec 2026 – Feb 2027; tests pin the clock, the live mock does not |
