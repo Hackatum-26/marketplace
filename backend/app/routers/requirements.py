@@ -38,3 +38,17 @@ def list_matches(
     repo = get_repository()
     matches = repo.list_matches(requirement_id, org_id=principal.org_id, limit=limit)
     return MatchListResponse(matches=matches)
+
+
+@router.get(
+    "/requirements/{requirement_id}/reservations",
+    response_model=MatchListResponse,
+)
+def list_requirement_reservations(
+    requirement_id: str, principal: CurrentPrincipal
+) -> MatchListResponse:
+    """What has been reserved for one of the caller's requirements, and from
+    whom, for the charity page. Someone else's requirement is 404."""
+    repo = get_repository()
+    matches = repo.list_requirement_reservations(requirement_id, org_id=principal.org_id)
+    return MatchListResponse(matches=matches)

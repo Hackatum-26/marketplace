@@ -176,3 +176,20 @@ def test_client_config_exposes_only_public_values(client):
     body = client().get("/v1/config").json()
     assert set(body) == {"supabase_url", "supabase_publishable_key"}
     assert body["supabase_url"] == SUPABASE
+
+
+def test_requirement_reservations_over_http(client):
+    c = client()  # anonymous = the demo charity
+    req = _cement_requirement(kg=500)
+    c.post("/v1/requirements:batch", json={"requirements": [req.model_dump(mode="json")]})
+    matches = c.get(f"/v1/requirements/{req.id}/matches").json()["matches"]
+    donation = next(m for m in matches if m["offer_id"] == str(CEMENT_DONATION_BANDRA))
+    c.post(f"/v1/matches/{donation['id']}/reserve", json={"quantity": {"value": 250, "unit": "kg"}})
+
+    [reserved] = c.get(f"/v1/requirements/{req.id}/reservations").json()["matches"]
+    assert (reserved["id"], reserved["status"]) == (donation["id"], "reserved")
+    assert reserved["offer"]["id"] == str(CEMENT_DONATION_BANDRA)
+
+    # A dealer can't read the charity's reservations, even knowing the id.
+    other = c.get(f"/v1/requirements/{req.id}/reservations", headers=bearer(token(DEALER_MUNICH)))
+    assert other.status_code == 404

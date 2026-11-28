@@ -49,6 +49,8 @@ class Repository(Protocol):
 
     def list_requirements(self, *, org_id: str) -> list[MaterialRequirement]: ...
 
+    def list_requirement_reservations(self, requirement_id: str, *, org_id: str) -> list[Match]: ...
+
     # Dealer side — used by the web app, additive to the frozen contract.
 
     def list_org_offers(self, *, org_id: str) -> list[Offer]: ...
@@ -358,6 +360,18 @@ class MockRepository:
             self._offers[stored.id] = stored
             self._record("offer", stored, "create", org_id=None)
             return stored
+
+    def list_requirement_reservations(self, requirement_id: str, *, org_id: str) -> list[Match]:
+        """What has been reserved for one of the caller's requirements, and from
+        whom: reserved and confirmed matches, offer embedded."""
+        with self._lock:
+            req = self._owned_requirement(requirement_id, org_id)
+            rows = [
+                m.model_copy(update={"offer": self._offers[m.offer_id]})
+                for m in self._matches.values()
+                if m.requirement_id == req.id and m.status in RESERVATION_STATUSES
+            ]
+            return sorted(rows, key=lambda m: str(m.id))
 
     def list_reservations(self, *, org_id: str) -> list[Match]:
         """Matches against the caller's offers that a charity has reserved."""

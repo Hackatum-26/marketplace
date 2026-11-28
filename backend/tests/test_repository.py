@@ -447,3 +447,36 @@ def test_bad_cursor_is_400(repo):
         with pytest.raises(HTTPException) as exc:
             repo.get_changes(since=bad, org_id=ORG, limit=10)
         assert exc.value.status_code == 400
+
+
+def test_requirement_reservations_show_what_was_reserved_from_whom(repo):
+    req = _cement_requirement(kg=500)
+    repo.upsert_requirements([req], org_id=ORG)
+    matches = {m.offer_id: m for m in repo.list_matches(str(req.id), org_id=ORG, limit=20)}
+    assert repo.list_requirement_reservations(str(req.id), org_id=ORG) == []  # proposals only
+
+    donation, dadar = matches[CEMENT_DONATION_BANDRA], matches[CEMENT_DADAR]
+    repo.reserve_match(str(donation.id), Quantity(value=250, unit=Unit.KG), org_id=ORG)
+    repo.reserve_match(str(dadar.id), Quantity(value=100, unit=Unit.KG), org_id=ORG)
+    repo.confirm_match(str(donation.id), org_id=DEALER_BANDRA)
+
+    got = {m.offer_id: m for m in repo.list_requirement_reservations(str(req.id), org_id=ORG)}
+    assert set(got) == {CEMENT_DONATION_BANDRA, CEMENT_DADAR}
+    assert got[CEMENT_DONATION_BANDRA].status == "confirmed"
+    assert got[CEMENT_DADAR].status == "reserved"
+    assert got[CEMENT_DADAR].quantity_matched.value == 100
+    assert str(got[CEMENT_DONATION_BANDRA].offer.org_id) == DEALER_BANDRA  # from whom
+
+    # Another requirement of the same org doesn't pick these up.
+    other = _cement_requirement(kg=50)
+    repo.upsert_requirements([other], org_id=ORG)
+    assert repo.list_requirement_reservations(str(other.id), org_id=ORG) == []
+
+
+def test_requirement_reservations_are_private_to_the_requester(repo):
+    req = _cement_requirement(kg=500)
+    repo.upsert_requirements([req], org_id=ORG)
+    for rid, org in ((str(req.id), DEALER_BANDRA), (str(uuid4()), ORG), ("not-a-uuid", ORG)):
+        with pytest.raises(HTTPException) as exc:
+            repo.list_requirement_reservations(rid, org_id=org)
+        assert exc.value.status_code == 404

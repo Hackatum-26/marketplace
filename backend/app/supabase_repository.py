@@ -508,6 +508,26 @@ class SupabaseRepository:
             self._record(cur, "offer", stored, "create", org_id=None)
         return stored
 
+    def list_requirement_reservations(self, requirement_id: str, *, org_id: str) -> list[Match]:
+        """What has been reserved for one of the caller's requirements, and from
+        whom: reserved and confirmed matches, offer embedded."""
+        with self._tx() as cur:
+            req = self._owned_requirement(cur, requirement_id, org_id)
+            cur.execute(
+                f"select {_MATCH_COLUMNS} from public.matches "
+                "where requirement_id = %s and status::text = any(%s) order by id",
+                (req.id, [s.value for s in RESERVATION_STATUSES]),
+            )
+            rows = cur.fetchall()
+            if not rows:
+                return []
+            cur.execute(
+                f"select {_OFFER_COLUMNS} from public.offers where id = any(%s)",
+                ([r["offer_id"] for r in rows],),
+            )
+            offers = {o.id: o for o in map(_offer, cur.fetchall())}
+        return [_match(r, offers[r["offer_id"]]) for r in rows]
+
     def list_reservations(self, *, org_id: str) -> list[Match]:
         """Matches against the caller's offers that a charity has reserved."""
         oid = _parse_uuid(org_id)
