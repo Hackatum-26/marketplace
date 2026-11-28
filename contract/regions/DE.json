@@ -7,7 +7,7 @@
   "timezone": "Europe/Berlin",
   "standards_provider": "DIN_EN",
   "match_radius_m": 75000,
-  "taxonomy_version": "1.0.0",
+  "taxonomy_version": "1.1.0",
   "receipt_template": "receipt.de.v1",
   "house_templates": [
     {

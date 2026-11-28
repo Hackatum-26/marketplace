@@ -248,7 +248,12 @@ so there's no `vercel.json`:
    | `SUPABASE_DB_URL` | Transaction pooler URL (below) | — |
    | `SUPABASE_URL` | `https://<ref>.supabase.co` | same |
    | `SUPABASE_PUBLISHABLE_KEY` | `sb_publishable_…` | same |
+   | `ORS_API_KEY` | OpenRouteService key (optional) | same |
 
+   - `ORS_API_KEY` (B2, decision D11) switches matching from straight-line
+     to **road distance and drive time** via OpenRouteService. Free key at
+     openrouteservice.org/dev/#/signup. Without it, or if ORS is down or out
+     of quota, matching uses straight-line distance — nothing breaks.
    - `MOCK_MODE=true` keeps requests **without** a token working as the demo
      charity, which is how Team A's app calls the API. Requests **with** a
      token are always verified and act as that user's org.

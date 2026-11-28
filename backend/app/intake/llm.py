@@ -71,7 +71,7 @@ _UNIT_WORDS: list[tuple[str, str]] = [
     (r"kgs?|kilos?|kilograms?", "kg"),
     (r"tonnes?|tons?", "tonne"),
     (r"quintals?", "quintal"),
-    (r"bags?|sacks?", "bag"),
+    (r"bags?|sacks?|säcke|saecke|bori|boriyan|katta|kattas", "bag"),
     (r"pcs|pieces?|nos|units?", "pcs"),
     (r"litres?|liters?|l", "l"),
     (r"feet|ft", "ft"),
@@ -82,7 +82,9 @@ _QUANTITY = re.compile(
     _NUM + r"\s*(" + "|".join(p for p, _ in _UNIT_WORDS) + r")(?![\w²³])",
     re.IGNORECASE,
 )
-_BARE_NUMBER = re.compile(r"(?<![\w.])" + _NUM + r"(?![\w.]|\s*(?:mm|x|×))", re.IGNORECASE)
+# A standalone number that is not a dimension: not "12 mm", not part of
+# "230x110", and not the "12" of a comma decimal like "12,5 mm".
+_BARE_NUMBER = re.compile(r"(?<![\w.,])" + _NUM + r"(?![\w.]|,\d|\s*(?:mm|x|×))", re.IGNORECASE)
 _DIMENSIONS = re.compile(
     _NUM + r"\s*[x×*]\s*" + _NUM + r"(?:\s*[x×*]\s*" + _NUM + r")?", re.IGNORECASE
 )

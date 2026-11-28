@@ -1,0 +1,14 @@
+{
+  "country_code": "IN",
+  "currency": "INR",
+  "_note": "Static estimates for the demo (B2, decision D13). Money in minor units (paise). Diesel prices are set per city; replace with a per-city table or live source later.",
+  "fuel": { "type": "diesel", "price_minor_per_litre": 9000 },
+  "max_drive_min": 90,
+  "road_detour_factor": 1.4,
+  "round_trip": true,
+  "vehicles": [
+    { "key": "mini_truck", "capacity_kg": 750, "litres_per_100km": 7, "base_fee_minor": 30000, "other_cost_minor_per_km": 800 },
+    { "key": "pickup", "capacity_kg": 1500, "litres_per_100km": 10, "base_fee_minor": 50000, "other_cost_minor_per_km": 1000 },
+    { "key": "truck", "capacity_kg": 6000, "litres_per_100km": 22, "base_fee_minor": 150000, "other_cost_minor_per_km": 2000 }
+  ]
+}

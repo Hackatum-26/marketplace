@@ -4,7 +4,7 @@ Why things are the way they are: [03-decision-log.md](03-decision-log.md).
 
 Status: ✅ done and tested · 🟡 partial · ⬜ not started
 
-Test run: `cd backend && .venv/Scripts/python -m pytest -q` → **125 passed**, no
+Test run: `cd backend && .venv/Scripts/python -m pytest -q` → **243 passed** (37 Postgres tests skip without `TEST_DATABASE_URL`), no
 API key or database needed. `ruff check app tests` is clean.
 
 ## 0. B2 roadmap (README) — scorecard
@@ -16,7 +16,7 @@ API key or database needed. `ruff check app tests` is clean.
 | 3 | Normaliser: unit + currency conversion, attribute cleanup, embeddings | ✅ (embeddings are lexical, see 3.7) |
 | 4 | Matcher v1: hard constraints, score, plain-language reasons, radius from region | ✅ (English strings in `web/src/i18n/en.json`, decision D9) |
 | 5 | Unit tests on fixtures (mandatory) | ✅ |
-| 6 | Matcher v2: fair allocation, lot combining (optional) | ⬜ |
+| 6 | Matcher v2: fair allocation, lot combining (optional) | ✅ (3.12, decision D15) |
 
 ## 1. Module map
 
@@ -42,7 +42,7 @@ flowchart TB
     end
 
     subgraph todo["⬜ not started"]
-        M2["Matcher v2"]
+        M2["(nothing B2-side)"]
     end
 
     HC --> R
@@ -117,6 +117,17 @@ conflict) · status `active` · not expired · `available_from` ≤ `needed_by` 
 quantity left > 0 in a compatible unit · within `region.match_radius_m` ·
 budget (same currency, price per unit ≤ budget per unit; donations pass).
 
+**Distance** (decision D11) is road distance from OpenRouteService when
+`ORS_API_KEY` is set, otherwise straight line:
+
+1. Filter by straight line first. It is never longer than the road, so this
+   is a safe pre-filter.
+2. One ORS matrix request for the survivors.
+3. Radius check and score again with the road value.
+
+Unroutable pairs, ORS errors and quota responses fall back to straight line.
+The results are cached (`app/matching/routing.py`).
+
 **Price assumption** (contract is silent): `Offer.price` is for the whole
 `quantity_available`, `max_price` for the whole `quantity_required`; compared
 per SI unit. `price = null` is a donation (this part is in the contract).
@@ -125,7 +136,7 @@ per SI unit. `price = null` is a donation (this part is in the contract).
 
 | Signal | Weight | Value | Reason code (params) |
 |---|---|---|---|
-| distance | 0.40 | `1 − d / radius` | `within_radius` (`distance_km`) |
+| distance | 0.40 | `1 − d / radius` (road `d` when known) | `within_radius` (`distance_km`, `by_road`, `drive_min`) |
 | price | 0.25 | donation 1 · `1 − offer_unit / budget_unit` · no budget 0.5 | `donation` · `price_under_budget` (`percent_below_budget`) · `price` (`amount_minor`, `currency`) |
 | expiry | 0.20 | `1 − days_left / 30` | `expires_soon` (`days`, `date`) |
 | batch | 0.15 | `min(1, remaining / outstanding)` | `covers_requirement` (`percent`) |
@@ -219,16 +230,71 @@ category suggestions) → `ParseResult(parsed, problems, attempts)`.
 Try it from `backend/`:
 `.venv/Scripts/python -c "from app.intake.parser import parse_text_validated as p; print(p('800 kg TMT sariya 12mm Fe500', country='IN'))"`
 
+### 3.9 Validation — `app/validation.py` ✅ (decision D12)
+
+One rule set for intake, `POST /v1/requirements:batch` and `POST /v1/offers`:
+category exists for the country · unit is the category's unit · no unknown
+attribute keys · types and enum values · item country = record country.
+Missing required attributes never reject: a requirement can ask for "any
+brick", and the dealer form can list a hand-picked category with no attributes
+(`offer_warnings` reports them for the form to prompt). Attributes are cleaned
+first ("fe500" → "Fe500") and stored cleaned.
+A bad requirement comes back `rejected` with `invalid_item_spec` and its
+problems; a bad offer is a 422 listing every problem.
+
+### 3.10 Delivery cost and drive time — `matching/delivery.py` ✅ (decision D13)
+
+Config per country in `contract/delivery/{IN,DE}.json` (diesel price, vehicle
+ladder, max drive time, detour factor) and `contract/delivery/kg_per_unit.json`.
+
+- **Estimate:** load = quantity × kg/unit → smallest vehicle that carries it
+  (or trips of the largest) → km by road (or straight line × detour) × 2 →
+  base fee + km × (fuel use × diesel price + other cost/km).
+- **Drive time:** hard limit (`max_drive_min`: DE 75, IN 90) and, when the
+  road route is known, the distance signal is `1 − minutes / max`.
+- **Delivery signal (weight 0.15):** cost per unit relative to the other
+  candidates (cheapest 1, dearest 0); reason `delivery_estimate`.
+- **Budget stays on the goods price** (`max_price` is a price for material).
+
+Weights now: distance 0.30 · price 0.25 · expiry 0.18 · delivery 0.15 · batch 0.12.
+
+### 3.11 Reverse matching — `scoring.match_offer` ✅ (decision D14)
+
+Offer → the open requirements it could serve. Same constraints and signals,
+same match ids as the forward direction, ranked by score, then priority, then
+earliest `needed_by`; skips the dealer's own org. Endpoint for dealers:
+`GET /v1/offers/{id}/matches`.
+
+### 3.12 Matcher v2 — `matching/allocation.py` ✅ (decision D15)
+
+Priority-weighted max-min fair allocation over every open requirement in the
+country:
+
+1. Serve the least-covered requirement (coverage ÷ (1 + priority)).
+2. Pick its offer: among options within 0.1 of its best score, the least
+   contested.
+3. Grant the fair share (the offer's remainder split by weight among those
+   competing), at least 2 % of the need and a whole piece.
+
+With one requirement this is lot combining. Endpoint:
+`GET /v1/requirements/{id}/plan` returns `matches` (`quantity_matched` = planned share,
+reason `planned_share`), `quantity_covered`, `quantity_outstanding`,
+`complete`; each match is reservable as usual. 100 × 100 ≈ 1.5 s.
+
 ## 4. Tests
 
 | File | Tests | Covers |
 |---|---|---|
 | `test_normalise.py` | 17 | units, bag size, money, FX, attribute cleanup |
-| `test_embeddings.py` | 16 | vectors, top suggestion for 10 phrasings, no false hits |
+| `test_embeddings.py` | 31 | vectors, suggestions incl. all 1.1.0 categories, synonyms + labels for every category |
 | `test_matching.py` | 39 | every constraint and signal, ranking, match ids, reason codes ↔ `en.json` |
-| `test_repository.py` | 15 | IN + DE fixtures, idempotency, tenancy, reserve flow, conflicts, change feed, HTTP end to end |
-| `test_parser.py` | 32 | validation, cleanup, retry with suggestions, review flag, photos attached not parsed, dummy provider extraction |
-| `test_contract.py` (existing) | 6 | contract shape |
+| `test_routing.py` | 19 | ORS client, cache, cooldown, road distance in the matcher |
+| `test_delivery.py` | 16 | estimate formula, vehicle choice, drive-time limit and signal, delivery signal |
+| `test_validation.py` | 15 | every rule, cleaning, batch rejection in order, offer 422 |
+| `test_allocation.py` | 17 | reverse matching, lot combining, fairness, priority, no over-allocation, plan + reserve over HTTP |
+| `test_parser.py` | 32 | parsing, cleanup, retry, review flag, photos attached not parsed |
+| `test_repository.py` (B1 + B2) | 46 | mock and Postgres stores |
+| B1 tests | 35 | contract shape, auth, web endpoints, intake endpoint, sign-up |
 
 ## 5. Still open
 
@@ -237,7 +303,9 @@ Try it from `backend/`:
 | Choose an AI provider | team | Then implement `LLMClient` for it; nothing else in B2 changes. Leftover `ANTHROPIC_API_KEY` in `config.py`, `docker-compose.yml` and the `anthropic` dependency in `pyproject.toml` are unused until then |
 | Agree price semantics | B1 + B2 + Team A | Then note it in `openapi.yaml` |
 | Grade substitution (`Fe550` for `Fe500`) | B2 | Needs an "ordered" flag on enum attributes (contract change) |
-| Matcher v2: fair allocation, lot combining | B2, optional | Today two requirements can be proposed the same offer; reserve catches it with 409 |
 | Fixture dates | B2 | Offers expire Dec 2026 – Feb 2027; tests pin the clock, the live mock does not |
-| Weights untuned | B2 | 0.40 / 0.25 / 0.20 / 0.15 from the scaffold |
+| Weights untuned | B2 | 0.30 / 0.25 / 0.18 / 0.15 / 0.12 are reasoned, not fitted to data |
+| Static fuel prices and delivery rates | B2 | `contract/delivery/*.json`; a live diesel source (e.g. Tankerkönig for DE) only has to replace `price_minor_per_litre` |
+| `/v1/matches` (v1) still lists full quantities | B2 + B1 | The fair split is in `/plan`; the web app should show the plan |
+| Matching scale | B1 + B2 | The database loads all offers of a country per request; push the hard filters into SQL (PostGIS `ST_DWithin`) when listings grow |
 | Translations other than English | later | Per the README, all locales are filled in one pass at the end |

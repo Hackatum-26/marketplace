@@ -1,0 +1,14 @@
+{
+  "country_code": "DE",
+  "currency": "EUR",
+  "_note": "Static estimates for the demo (B2, decision D13). Money in minor units (cents). Replace fuel with a live source (e.g. Tankerkönig) later.",
+  "fuel": { "type": "diesel", "price_minor_per_litre": 165 },
+  "max_drive_min": 75,
+  "road_detour_factor": 1.3,
+  "round_trip": true,
+  "vehicles": [
+    { "key": "van", "capacity_kg": 1200, "litres_per_100km": 9, "base_fee_minor": 3000, "other_cost_minor_per_km": 40 },
+    { "key": "truck_7_5t", "capacity_kg": 3500, "litres_per_100km": 18, "base_fee_minor": 6000, "other_cost_minor_per_km": 70 },
+    { "key": "truck_18t", "capacity_kg": 10000, "litres_per_100km": 28, "base_fee_minor": 12000, "other_cost_minor_per_km": 110 }
+  ]
+}

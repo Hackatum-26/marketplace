@@ -132,7 +132,7 @@ Team A. Team A builds against mocks/fixtures until integration at **03:00**.
 4. Matcher v1: hard constraints, score (distance, price, expiry, batch),
    plain-language reasons; radius from region config
 5. Unit tests on fixtures (mandatory)
-6. Matcher v2 if time: fair allocation, lot combining
+6. Matcher v2: fair allocation, lot combining — done (`GET /v1/requirements/{id}/plan`)
 
 ## Gates
 

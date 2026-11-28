@@ -85,6 +85,9 @@ CATEGORY_SYNONYMS: dict[str, list[str]] = {
     "timber.plank": [
         "timber",
         "plank",
+        "planks",
+        "wooden planks",
+        "boards",
         "wood",
         "wooden plank",
         "lumber",
@@ -112,6 +115,34 @@ CATEGORY_SYNONYMS: dict[str, list[str]] = {
         "fliese",
         "fliesen",
     ],
+    # Taxonomy 1.1.0 additions: the rest of a basic house bill of materials.
+    "mortar.dry_mix": ["mortar", "dry mortar", "masala", "mortel", "mörtel", "trockenmörtel"],
+    "aggregate.gravel": ["gravel", "coarse aggregate", "stone chips", "gitti", "kies", "schotter"],
+    "timber.plywood": ["plywood", "ply", "ply board", "marine ply", "sperrholz", "multiplex"],
+    "timber.beam": ["beam", "timber beam", "rafter", "joist", "batten", "balken", "kantholz"],
+    "steel.mesh": ["mesh", "wire mesh", "reinforcement mesh", "baustahlmatte", "matte"],
+    "pipe.pvc": ["pvc pipe", "pipe", "plumbing pipe", "drain pipe", "rohr", "kg rohr"],
+    "wire.electrical": ["wire", "cable", "electrical wire", "copper wire", "kabel", "leitung"],
+    "door.wooden": ["door", "wooden door", "darwaza", "tür", "tuer", "holztür"],
+    "window.frame": ["window", "window frame", "khidki", "fenster"],
+    "roofing.tile.clay": ["roof tile", "clay roof tile", "mangalore tile", "dachziegel"],
+    "insulation.mineral_wool": [
+        "insulation",
+        "mineral wool",
+        "rock wool",
+        "glass wool",
+        "dämmung",
+        "mineralwolle",
+    ],
+    "board.gypsum": [
+        "plasterboard",
+        "gypsum board",
+        "drywall",
+        "gyproc",
+        "gipskarton",
+        "rigips",
+    ],
+    "paint.emulsion": ["paint", "emulsion", "wall paint", "distemper", "farbe", "wandfarbe"],
 }
 
 

@@ -61,6 +61,25 @@ class Repository(Protocol):
 
     def confirm_match(self, match_id: str, *, org_id: str) -> Match: ...
 
+    # Matcher v2 and reverse matching (B2, decisions D14/D15) — web additions.
+
+    def get_requirement(self, requirement_id: str, *, org_id: str) -> MaterialRequirement:
+        """One of the caller's requirements; someone else's is 404."""
+        ...
+
+    def get_org_offer(self, offer_id: str, *, org_id: str) -> Offer:
+        """One of the caller's offers; someone else's is 404."""
+        ...
+
+    def open_requirements(self, *, country_code: str) -> list[MaterialRequirement]:
+        """Every open or partially matched requirement in the country, across
+        orgs. Server-side only: the matcher needs the competition to share
+        offers fairly; callers never get other orgs' requirements returned."""
+        ...
+
+
+OPEN_REQUIREMENT_STATUSES = (RequirementStatus.OPEN, RequirementStatus.PARTIALLY_MATCHED)
+
 
 RESERVATION_STATUSES = (MatchStatus.RESERVED, MatchStatus.CONFIRMED)
 
@@ -351,6 +370,29 @@ class MockRepository:
     def list_org_offers(self, *, org_id: str) -> list[Offer]:
         with self._lock:
             return [o for o in self._offers.values() if str(o.org_id) == str(org_id)]
+
+    # -- matcher v2 / reverse matching --------------------------------------
+
+    def get_requirement(self, requirement_id: str, *, org_id: str) -> MaterialRequirement:
+        with self._lock:
+            return self._owned_requirement(requirement_id, org_id)
+
+    def get_org_offer(self, offer_id: str, *, org_id: str) -> Offer:
+        oid = _parse_uuid(offer_id)
+        with self._lock:
+            offer = self._offers.get(oid) if oid else None
+        if offer is None or str(offer.org_id) != str(org_id):
+            raise _not_found("offer")
+        return offer
+
+    def open_requirements(self, *, country_code: str) -> list[MaterialRequirement]:
+        code = country_code.upper()
+        with self._lock:
+            return [
+                r
+                for r in self._requirements.values()
+                if r.country_code == code and r.status in OPEN_REQUIREMENT_STATUSES
+            ]
 
     def create_offer(self, offer: Offer, *, org_id: str) -> Offer:
         with self._lock:

@@ -48,3 +48,38 @@ def test_suggestions_are_sorted_and_limited():
 
 def test_synonyms_only_name_real_categories():
     assert set(CATEGORY_SYNONYMS) <= category_keys("IN")
+
+
+# Taxonomy 1.1.0: the rest of a basic house bill of materials.
+@pytest.mark.parametrize(
+    "text, country, expected",
+    [
+        ("10 bags dry mortar", "IN", "mortar.dry_mix"),
+        ("2 cum gravel 20mm", "IN", "aggregate.gravel"),
+        ("plywood 18mm 30 sqm", "IN", "timber.plywood"),
+        ("100 m PVC pipe 110mm", "IN", "pipe.pvc"),
+        ("200 m copper wire", "IN", "wire.electrical"),
+        ("3 wooden doors", "IN", "door.wooden"),
+        ("Fenster doppelt verglast", "DE", "window.frame"),
+        ("Dachziegel 500 Stück", "DE", "roofing.tile.clay"),
+        ("Mineralwolle 100mm", "DE", "insulation.mineral_wool"),
+        ("Gipskarton 12,5 mm", "DE", "board.gypsum"),
+        ("20 l wall paint", "IN", "paint.emulsion"),
+        ("Baustahlmatte 30 m2", "DE", "steel.mesh"),
+        ("timber beam 6 m", "IN", "timber.beam"),
+        ("wooden planks 40 m", "IN", "timber.plank"),
+    ],
+)
+def test_new_categories_are_found(text, country, expected):
+    assert suggest_categories(text, country=country)[0][0] == expected
+
+
+def test_every_category_has_synonyms_and_a_label():
+    import json
+
+    from app.config import CONTRACT_DIR
+
+    en = json.loads((CONTRACT_DIR.parent / "web" / "src" / "i18n" / "en.json").read_text("utf-8"))
+    for key in category_keys("IN") | category_keys("DE"):
+        assert CATEGORY_SYNONYMS.get(key), f"{key} has no synonyms"
+        assert f"taxonomy.{key}" in en, f"{key} has no English label"

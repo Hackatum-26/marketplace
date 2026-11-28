@@ -27,6 +27,7 @@ from app.contract_store import load_region
 from app.matching.scoring import match_requirement
 from app.normalise import convert_quantity
 from app.repository import (
+    OPEN_REQUIREMENT_STATUSES,
     RESERVATION_STATUSES,
     _conflict,
     _not_found,
@@ -441,6 +442,37 @@ class SupabaseRepository:
             return match
 
     # -- dealer side --------------------------------------------------------
+
+    # -- matcher v2 / reverse matching (B2) ---------------------------------
+
+    def get_requirement(self, requirement_id: str, *, org_id: str) -> MaterialRequirement:
+        with self._tx() as cur:
+            return self._owned_requirement(cur, requirement_id, org_id)
+
+    def get_org_offer(self, offer_id: str, *, org_id: str) -> Offer:
+        fid, oid = _parse_uuid(offer_id), _parse_uuid(org_id)
+        if fid is None or oid is None:
+            raise _not_found("offer")
+        with self._tx() as cur:
+            cur.execute(
+                f"select {_OFFER_COLUMNS} from public.offers where id = %s and org_id = %s",
+                (fid, oid),
+            )
+            row = cur.fetchone()
+        if row is None:
+            raise _not_found("offer")
+        return _offer(row)
+
+    def open_requirements(self, *, country_code: str) -> list[MaterialRequirement]:
+        with self._tx() as cur:
+            cur.execute(
+                f"select {_REQUIREMENT_COLUMNS} from public.requirements "
+                # status is the requirement_status enum: compare as text, as
+                # list_requirement_reservations does (enum = text[] errors).
+                "where country_code = %s and status::text = any(%s) order by created_at, id",
+                (country_code.upper(), [s.value for s in OPEN_REQUIREMENT_STATUSES]),
+            )
+            return [_requirement(r) for r in cur.fetchall()]
 
     def list_org_offers(self, *, org_id: str) -> list[Offer]:
         oid = _parse_uuid(org_id)

@@ -86,7 +86,7 @@ def test_to_item_spec_keeps_condition_and_canonicalises_enums():
     assert spec.condition == "used"
     assert spec.attributes["grade"] == "53"
     assert spec.country_code == "IN"
-    assert spec.taxonomy_version == "1.0.0"
+    assert spec.taxonomy_version == "1.1.0"
 
 
 # --------------------------------------------------------------------------
