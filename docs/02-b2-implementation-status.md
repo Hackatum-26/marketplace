@@ -4,7 +4,7 @@ Why things are the way they are: [03-decision-log.md](03-decision-log.md).
 
 Status: ✅ done and tested · 🟡 partial · ⬜ not started
 
-Test run: `cd backend && .venv/Scripts/python -m pytest -q` → **246 passed** (38 Postgres tests skip without `TEST_DATABASE_URL`), no
+Test run: `cd backend && .venv/Scripts/python -m pytest -q` → **254 passed** (38 Postgres tests skip without `TEST_DATABASE_URL`), no
 API key or database needed. `ruff check app tests` is clean.
 
 ## 0. B2 roadmap (README) — scorecard
@@ -165,6 +165,18 @@ min(outstanding, remaining)`, `expires_at = available_until`.
 
 In-memory, thread-locked, injectable clock. State resets on restart.
 
+**Candidate pre-filter (both stores).** The matcher no longer loads every offer
+in the country. `candidate_offers(requirement, radius_m)` returns only
+same-category, active, unexpired offers with stock left and a straight line
+within the radius × `RADIUS_SLACK` (1.02); on Postgres that is
+`offers_lookup_idx` plus PostGIS `ST_DWithin` on the GiST index. Reverse
+matching narrows requirements the same way (`open_requirements(category,
+near, radius_m)`; no location = kept), and `/plan` loads only the
+requirement's category on both sides, which is exact since category is a
+hard constraint. A superset on purpose: the matcher still applies every
+constraint, and a test checks on both stores that matching over the narrowed
+set equals matching over everything.
+
 ### 3.7 Embeddings — `intake/embeddings.py` ✅ (lexical)
 
 1. `embed(text)`: lowercase, strip punctuation, pad each word with spaces,
@@ -312,5 +324,4 @@ match that would 409 and a reserved pair claims no share. 100 × 100 ≈ 1.5 s.
 | Static fuel prices and delivery rates | B2 | `contract/delivery/*.json`; a live diesel source (e.g. Tankerkönig for DE) only has to replace `price_minor_per_litre` |
 | `/v1/matches` (v1) still lists full quantities | B2 | The web charity page now shows `/plan` by default (v1 list behind "Show all"); Team A's app still uses v1 |
 | `/v1/matches` re-proposes a pair already reserved | B2 + Team A | After a partial reservation v1 returns that requirement × offer again as `proposed`, but the match id is per pair, so reserving it is a 409. `/plan` skips reserved pairs (`repo.reserved_pairs` → `allocate(exclude=…)`); v1 is frozen, so the web hides them. Team A's app should treat a 409 there as "already reserved" |
-| Matching scale | B1 + B2 | The database loads all offers of a country per request; push the hard filters into SQL (PostGIS `ST_DWithin`) when listings grow |
 | Translations other than English | later | Per the README, all locales are filled in one pass at the end |

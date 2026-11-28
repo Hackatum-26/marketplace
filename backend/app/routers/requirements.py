@@ -86,12 +86,17 @@ def get_plan(requirement_id: str, principal: CurrentPrincipal) -> PlanResponse:
     # Stores the v1 proposals, so every match in the plan can be reserved.
     repo.list_matches(requirement_id, org_id=principal.org_id, limit=100)
 
-    competing = repo.open_requirements(country_code=req.country_code)
+    # Category is a hard constraint, so requirements and offers of other
+    # categories never touch this plan: leaving them out changes nothing but
+    # the work. No radius cut: competitors reach offers this one cannot, and
+    # that shapes how much of a shared offer is left for it.
+    category = req.item_spec.category
+    competing = repo.open_requirements(country_code=req.country_code, category=category)
     if req.id not in {r.id for r in competing}:
         competing.append(req)
     plans = allocate(
         competing,
-        repo.list_offers(country_code=req.country_code),
+        repo.list_offers(country_code=req.country_code, category=category),
         {req.country_code: load_region(req.country_code)},
         exclude=repo.reserved_pairs(country_code=req.country_code),
     )

@@ -28,6 +28,7 @@ from app.matching.scoring import match_requirement
 from app.normalise import convert_quantity
 from app.repository import (
     OPEN_REQUIREMENT_STATUSES,
+    RADIUS_SLACK,
     RESERVATION_STATUSES,
     _conflict,
     _not_found,
@@ -319,14 +320,48 @@ class SupabaseRepository:
 
     # -- offers -------------------------------------------------------------
 
-    def list_offers(self, *, country_code: str) -> list[Offer]:
+    def list_offers(self, *, country_code: str, category: str | None = None) -> list[Offer]:
         with self._tx() as cur:
-            return self._offers(cur, country_code)
+            cur.execute(
+                f"select {_OFFER_COLUMNS} from public.offers "
+                "where country_code = %s and (%s::text is null or category = %s) order by id",
+                (country_code.upper(), category, category),
+            )
+            return [_offer(r) for r in cur.fetchall()]
 
-    def _offers(self, cur, country_code: str) -> list[Offer]:
+    def candidate_offers(self, requirement: MaterialRequirement, *, radius_m: int) -> list[Offer]:
+        with self._tx() as cur:
+            return self._candidate_offers(cur, requirement, radius_m)
+
+    def _candidate_offers(self, cur, req: MaterialRequirement, radius_m: int) -> list[Offer]:
+        # Uses offers_lookup_idx (country, category, status) and the GiST
+        # index on pickup_location. Sphere distance, like the matcher's
+        # haversine; RADIUS_SLACK covers the rounding between the two.
+        loc = req.location
         cur.execute(
-            f"select {_OFFER_COLUMNS} from public.offers where country_code = %s order by id",
-            (country_code.upper(),),
+            f"""
+            select {_OFFER_COLUMNS} from public.offers
+            where country_code = %(country)s and category = %(category)s
+              and status = 'active'
+              and (available_until is null or available_until > %(now)s)
+              and quantity_value > coalesce(quantity_reserved, 0)  -- null = nothing reserved
+              and (
+                %(lat)s::float8 is null
+                or extensions.st_dwithin(
+                  pickup_location, {_GEOG.format(lat="%(lat)s", lon="%(lon)s")},
+                  %(radius)s, false
+                )
+              )
+            order by id
+            """,
+            {
+                "country": req.country_code.upper(),
+                "category": req.item_spec.category,
+                "now": self._clock(),
+                "lat": loc.lat if loc else None,
+                "lon": loc.lon if loc else None,
+                "radius": radius_m * RADIUS_SLACK,
+            },
         )
         return [_offer(r) for r in cur.fetchall()]
 
@@ -335,10 +370,11 @@ class SupabaseRepository:
     def list_matches(self, requirement_id: str, *, org_id: str, limit: int) -> list[Match]:
         with self._tx() as cur:
             req = self._owned_requirement(cur, requirement_id, org_id)
+            region = load_region(req.country_code)
             proposals = match_requirement(
                 req,
-                self._offers(cur, req.country_code),
-                load_region(req.country_code),
+                self._candidate_offers(cur, req, region.match_radius_m),
+                region,
                 limit,
                 now=self._clock(),
             )
@@ -463,14 +499,39 @@ class SupabaseRepository:
             raise _not_found("offer")
         return _offer(row)
 
-    def open_requirements(self, *, country_code: str) -> list[MaterialRequirement]:
+    def open_requirements(
+        self,
+        *,
+        country_code: str,
+        category: str | None = None,
+        near: GeoPoint | None = None,
+        radius_m: int | None = None,
+    ) -> list[MaterialRequirement]:
+        within = near is not None and radius_m is not None
         with self._tx() as cur:
             cur.execute(
-                f"select {_REQUIREMENT_COLUMNS} from public.requirements "
-                # status is the requirement_status enum: compare as text, as
-                # list_requirement_reservations does (enum = text[] errors).
-                "where country_code = %s and status::text = any(%s) order by created_at, id",
-                (country_code.upper(), [s.value for s in OPEN_REQUIREMENT_STATUSES]),
+                f"""
+                select {_REQUIREMENT_COLUMNS} from public.requirements
+                -- status is the requirement_status enum: compare as text, as
+                -- list_requirement_reservations does (enum = text[] errors).
+                where country_code = %(country)s and status::text = any(%(statuses)s)
+                  and (%(category)s::text is null or category = %(category)s)
+                  and (
+                    %(lat)s::float8 is null or location is null
+                    or extensions.st_dwithin(
+                      location, {_GEOG.format(lat="%(lat)s", lon="%(lon)s")}, %(radius)s, false
+                    )
+                  )
+                order by created_at, id
+                """,
+                {
+                    "country": country_code.upper(),
+                    "statuses": [s.value for s in OPEN_REQUIREMENT_STATUSES],
+                    "category": category,
+                    "lat": near.lat if within else None,
+                    "lon": near.lon if within else None,
+                    "radius": radius_m * RADIUS_SLACK if within else None,
+                },
             )
             return [_requirement(r) for r in cur.fetchall()]
 

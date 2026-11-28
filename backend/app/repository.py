@@ -17,13 +17,20 @@ from fastapi import HTTPException, status
 
 from app.config import get_settings
 from app.contract_store import load_fixture, load_region
-from app.matching.scoring import match_requirement, offer_remaining, requirement_outstanding
+from app.matching.scoring import (
+    _utc,
+    haversine_m,
+    match_requirement,
+    offer_remaining,
+    requirement_outstanding,
+)
 from app.normalise import convert_quantity
 from app.schemas import (
     ApiError,
     BatchItemResult,
     ChangeEvent,
     ChangesPage,
+    GeoPoint,
     Match,
     MatchStatus,
     MaterialRequirement,
@@ -45,7 +52,15 @@ class Repository(Protocol):
 
     def get_changes(self, *, since: str | None, org_id: str, limit: int) -> ChangesPage: ...
 
-    def list_offers(self, *, country_code: str) -> list[Offer]: ...
+    def list_offers(self, *, country_code: str, category: str | None = None) -> list[Offer]: ...
+
+    def candidate_offers(self, requirement: MaterialRequirement, *, radius_m: int) -> list[Offer]:
+        """The offers that could pass the matcher's hard constraints for this
+        requirement: same country and category, active, not expired, something
+        left, and a straight line within `radius_m` (plus RADIUS_SLACK). A
+        superset on purpose: the matcher still decides. Exists so the database
+        filters on its indexes instead of the matcher loading every offer."""
+        ...
 
     def list_requirements(self, *, org_id: str) -> list[MaterialRequirement]: ...
 
@@ -71,10 +86,19 @@ class Repository(Protocol):
         """One of the caller's offers; someone else's is 404."""
         ...
 
-    def open_requirements(self, *, country_code: str) -> list[MaterialRequirement]:
+    def open_requirements(
+        self,
+        *,
+        country_code: str,
+        category: str | None = None,
+        near: GeoPoint | None = None,
+        radius_m: int | None = None,
+    ) -> list[MaterialRequirement]:
         """Every open or partially matched requirement in the country, across
-        orgs. Server-side only: the matcher needs the competition to share
-        offers fairly; callers never get other orgs' requirements returned."""
+        orgs; optionally only one category, and only those within `radius_m`
+        (plus RADIUS_SLACK) of `near` or with no location. Server-side only:
+        the matcher needs the competition to share offers fairly; callers
+        never get other orgs' requirements returned."""
         ...
 
     def reserved_pairs(self, *, country_code: str) -> set[tuple[UUID, UUID]]:
@@ -85,6 +109,18 @@ class Repository(Protocol):
 
 
 OPEN_REQUIREMENT_STATUSES = (RequirementStatus.OPEN, RequirementStatus.PARTIALLY_MATCHED)
+
+# Radius pre-filters in the stores widen the radius a little: PostGIS and the
+# matcher's haversine round differently, and the pre-filter must never drop a
+# pair the matcher would keep. The matcher applies the exact radius.
+RADIUS_SLACK = 1.02
+
+
+_NOTHING = Quantity(value=0, unit="kg")  # stand-in for "nothing reserved"
+
+
+def _within(a: GeoPoint, b: GeoPoint, radius_m: int) -> bool:
+    return haversine_m(a.lat, a.lon, b.lat, b.lon) <= radius_m * RADIUS_SLACK
 
 
 RESERVATION_STATUSES = (MatchStatus.RESERVED, MatchStatus.CONFIRMED)
@@ -322,9 +358,27 @@ class MockRepository:
 
     # -- offers -------------------------------------------------------------
 
-    def list_offers(self, *, country_code: str) -> list[Offer]:
+    def list_offers(self, *, country_code: str, category: str | None = None) -> list[Offer]:
         code = country_code.upper()
-        return [o for o in self._offers.values() if o.country_code == code]
+        return [
+            o
+            for o in self._offers.values()
+            if o.country_code == code and (category is None or o.item_spec.category == category)
+        ]
+
+    def candidate_offers(self, requirement: MaterialRequirement, *, radius_m: int) -> list[Offer]:
+        now = self._clock()
+        loc = requirement.location
+        return [
+            o
+            for o in self.list_offers(
+                country_code=requirement.country_code, category=requirement.item_spec.category
+            )
+            if o.status == OfferStatus.ACTIVE
+            and (o.available_until is None or _utc(o.available_until) > now)
+            and o.quantity_available.value > (o.quantity_reserved or _NOTHING).value
+            and (loc is None or _within(loc, o.pickup_location, radius_m))
+        ]
 
     def list_requirements(self, *, org_id: str) -> list[MaterialRequirement]:
         with self._lock:
@@ -338,7 +392,7 @@ class MockRepository:
             region = load_region(req.country_code)
             proposals = match_requirement(
                 req,
-                self.list_offers(country_code=req.country_code),
+                self.candidate_offers(req, radius_m=region.match_radius_m),
                 region,
                 limit,
                 now=self._clock(),
@@ -391,13 +445,28 @@ class MockRepository:
             raise _not_found("offer")
         return offer
 
-    def open_requirements(self, *, country_code: str) -> list[MaterialRequirement]:
+    def open_requirements(
+        self,
+        *,
+        country_code: str,
+        category: str | None = None,
+        near: GeoPoint | None = None,
+        radius_m: int | None = None,
+    ) -> list[MaterialRequirement]:
         code = country_code.upper()
         with self._lock:
             return [
                 r
                 for r in self._requirements.values()
-                if r.country_code == code and r.status in OPEN_REQUIREMENT_STATUSES
+                if r.country_code == code
+                and r.status in OPEN_REQUIREMENT_STATUSES
+                and (category is None or r.item_spec.category == category)
+                and (
+                    near is None
+                    or radius_m is None
+                    or r.location is None
+                    or _within(near, r.location, radius_m)
+                )
             ]
 
     def reserved_pairs(self, *, country_code: str) -> set[tuple[UUID, UUID]]:

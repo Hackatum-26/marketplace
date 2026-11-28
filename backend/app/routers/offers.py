@@ -31,10 +31,19 @@ def list_offer_matches(offer_id: str, principal: Dealer, limit: int = 20) -> Mat
     """
     repo = get_repository()
     offer = repo.get_org_offer(offer_id, org_id=principal.org_id)
+    region = load_region(offer.country_code)
+    # Only same-category requests in reach: the matcher's hard constraints
+    # would drop the rest, so the database filters them on its indexes.
+    nearby = repo.open_requirements(
+        country_code=offer.country_code,
+        category=offer.item_spec.category,
+        near=offer.pickup_location,
+        radius_m=region.match_radius_m,
+    )
     matches = match_offer(
         offer,
-        repo.open_requirements(country_code=offer.country_code),
-        load_region(offer.country_code),
+        nearby,
+        region,
         max(1, min(limit, 100)),
     )
     return MatchListResponse(matches=matches)

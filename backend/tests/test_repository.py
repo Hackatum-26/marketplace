@@ -539,3 +539,118 @@ def test_reserved_pairs_lists_reserved_matches_in_the_country(repo):
     # proposals that were never reserved are not in it
     assert all((req.id, oid) not in pairs for oid in matches if oid != CEMENT_DADAR)
     assert (req.id, CEMENT_DADAR) not in repo.reserved_pairs(country_code="DE")
+
+
+# --------------------------------------------------------------------------
+# Candidate pre-filter: the stores narrow what the matcher sees (category,
+# status, expiry, stock, radius) on their indexes, and must never drop a pair
+# the matcher itself would keep. Runs on both stores, so the PostGIS SQL is
+# checked against the matcher's haversine.
+# --------------------------------------------------------------------------
+
+
+def _requirement_at(country, category, unit, location, value=100.0) -> MaterialRequirement:
+    return MaterialRequirement(
+        id=uuid4(),
+        org_id=UUID(ORG),
+        country_code=country,
+        item_spec=ItemSpec(
+            id=uuid4(),
+            taxonomy_version="1.1.0",
+            category=category,
+            quantity=Quantity(value=value, unit=unit),
+            country_code=country,
+        ),
+        quantity_required=Quantity(value=value, unit=unit),
+        location=location,
+    )
+
+
+def _offer_at(lat: float, lon: float, *, org_id: str = DEALER_MUNICH) -> Offer:
+    base = _new_offer(org_id)
+    return base.model_copy(update={"pickup_location": GeoPoint(lat=lat, lon=lon)})
+
+
+def test_candidate_offers_drop_nothing_the_matcher_keeps(repo):
+    from app.contract_store import load_region
+    from app.matching.scoring import match_requirement
+
+    places = {
+        "IN": [
+            COLABA,
+            GeoPoint(lat=19.0596, lon=72.8295),
+            GeoPoint(lat=18.5204, lon=73.8567),
+            None,
+        ],
+        "DE": [GeoPoint(lat=48.1374, lon=11.5755), GeoPoint(lat=49.4521, lon=11.0767), None],
+    }
+    checked = 0
+    for country, locations in places.items():
+        region = load_region(country)
+        everything = repo.list_offers(country_code=country)
+        kinds = {(o.item_spec.category, o.quantity_available.unit) for o in everything}
+        for category, unit in sorted(kinds):
+            for loc in locations:
+                req = _requirement_at(country, category, unit, loc)
+                full = match_requirement(req, everything, region, 100, now=NOW, router=None)
+                narrowed = repo.candidate_offers(req, radius_m=region.match_radius_m)
+                assert {o.id for o in narrowed} <= {o.id for o in everything}
+                fast = match_requirement(req, narrowed, region, 100, now=NOW, router=None)
+                assert [m.id for m in fast] == [m.id for m in full], (country, category, loc)
+                checked += 1
+    assert checked > 10
+
+
+def test_candidate_offers_filter_on_category_and_radius(repo):
+    req = _cement_requirement()  # Colaba, IN, 50 km radius
+    found = {o.id for o in repo.candidate_offers(req, radius_m=50_000)}
+    assert CEMENT_DADAR in found
+    assert CEMENT_PUNE not in found  # ~120 km away
+    assert all(
+        o.item_spec.category == "cement.opc" for o in repo.candidate_offers(req, radius_m=50_000)
+    )
+    # no location: no radius cut
+    nowhere = req.model_copy(update={"location": None})
+    assert CEMENT_PUNE in {o.id for o in repo.candidate_offers(nowhere, radius_m=50_000)}
+
+
+def test_candidate_offers_keep_an_offer_just_inside_the_radius(repo):
+    import math
+
+    from app.contract_store import load_region
+    from app.matching.scoring import EARTH_RADIUS_M, match_requirement
+
+    region = load_region("DE")
+    munich = GeoPoint(lat=48.1374, lon=11.5755)
+    radius = region.match_radius_m
+    inside = math.degrees((radius - 50) / EARTH_RADIUS_M)
+    outside = math.degrees((radius * 1.1) / EARTH_RADIUS_M)
+    near_edge = repo.create_offer(_offer_at(munich.lat + inside, munich.lon), org_id=DEALER_MUNICH)
+    too_far = repo.create_offer(_offer_at(munich.lat + outside, munich.lon), org_id=DEALER_MUNICH)
+    req = _requirement_at("DE", "cement.opc", Unit.KG, munich)
+
+    found = {o.id for o in repo.candidate_offers(req, radius_m=radius)}
+    assert near_edge.id in found and too_far.id not in found
+    kept = match_requirement(req, [near_edge], region, now=NOW, router=None)
+    assert [m.offer_id for m in kept] == [near_edge.id]
+
+
+def test_open_requirements_filter_on_category_and_radius(repo):
+    near = _cement_requirement()  # Colaba
+    far = _cement_requirement().model_copy(update={"location": GeoPoint(lat=18.5204, lon=73.8567)})
+    nowhere = _cement_requirement().model_copy(update={"location": None})
+    bricks = _requirement_at("IN", "brick.clay.solid", Unit.PCS, COLABA)
+    repo.upsert_requirements([near, far, nowhere, bricks], org_id=ORG)
+
+    cement = {r.id for r in repo.open_requirements(country_code="IN", category="cement.opc")}
+    assert {near.id, far.id, nowhere.id} <= cement and bricks.id not in cement
+
+    dadar = GeoPoint(lat=19.0176, lon=72.8562)
+    reach = {
+        r.id
+        for r in repo.open_requirements(
+            country_code="IN", category="cement.opc", near=dadar, radius_m=50_000
+        )
+    }
+    # within reach, or no location to rule it out
+    assert near.id in reach and nowhere.id in reach and far.id not in reach
