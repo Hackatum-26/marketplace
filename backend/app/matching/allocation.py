@@ -32,6 +32,7 @@ then the next, until the need is covered.
 import heapq
 import math
 from collections import defaultdict
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from uuid import UUID
@@ -119,8 +120,16 @@ def allocate(
     *,
     now: datetime | None = None,
     router: DistanceProvider | None = _DEFAULT,  # type: ignore[assignment]
+    exclude: Collection[tuple[UUID, UUID]] = (),
 ) -> dict[UUID, Plan]:
-    """Fair plans for every open requirement, keyed by requirement id."""
+    """Fair plans for every open requirement, keyed by requirement id.
+
+    `exclude` holds (requirement id, offer id) pairs that are already
+    reserved. A match id is per pair and a reservation is one-shot, so
+    planning such a pair again would propose something that 409s on reserve,
+    and would let it claim a share of the offer it can never take.
+    """
+    exclude = set(exclude)
     now = _now(now)
     if router is _DEFAULT:
         router = get_router()
@@ -137,7 +146,11 @@ def allocate(
     eligible: dict[UUID, list[Grant]] = {}
     for req in open_reqs:
         region = regions[req.country_code]
-        candidates = [o for o in offers if passes_hard_constraints(req, o, region, now=now)]
+        candidates = [
+            o
+            for o in offers
+            if (req.id, o.id) not in exclude and passes_hard_constraints(req, o, region, now=now)
+        ]
         routes: dict = {}
         if router is not None and req.location is not None and candidates:
             found = router.routes(req.location, [o.pickup_location for o in candidates])

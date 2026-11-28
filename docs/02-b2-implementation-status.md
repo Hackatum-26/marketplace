@@ -4,7 +4,7 @@ Why things are the way they are: [03-decision-log.md](03-decision-log.md).
 
 Status: ✅ done and tested · 🟡 partial · ⬜ not started
 
-Test run: `cd backend && .venv/Scripts/python -m pytest -q` → **243 passed** (37 Postgres tests skip without `TEST_DATABASE_URL`), no
+Test run: `cd backend && .venv/Scripts/python -m pytest -q` → **246 passed** (38 Postgres tests skip without `TEST_DATABASE_URL`), no
 API key or database needed. `ruff check app tests` is clean.
 
 ## 0. B2 roadmap (README) — scorecard
@@ -279,7 +279,9 @@ country:
 With one requirement this is lot combining. Endpoint:
 `GET /v1/requirements/{id}/plan` returns `matches` (`quantity_matched` = planned share,
 reason `planned_share`), `quantity_covered`, `quantity_outstanding`,
-`complete`; each match is reservable as usual. 100 × 100 ≈ 1.5 s.
+`complete`; each match is reservable as usual. Pairs already reserved or
+confirmed (any org) are excluded before allocating, so a plan never proposes a
+match that would 409 and a reserved pair claims no share. 100 × 100 ≈ 1.5 s.
 
 ## 4. Tests
 
@@ -291,9 +293,9 @@ reason `planned_share`), `quantity_covered`, `quantity_outstanding`,
 | `test_routing.py` | 19 | ORS client, cache, cooldown, road distance in the matcher |
 | `test_delivery.py` | 16 | estimate formula, vehicle choice, drive-time limit and signal, delivery signal |
 | `test_validation.py` | 15 | every rule, cleaning, batch rejection in order, offer 422 |
-| `test_allocation.py` | 17 | reverse matching, lot combining, fairness, priority, no over-allocation, plan + reserve over HTTP |
+| `test_allocation.py` | 19 | reverse matching, lot combining, fairness, priority, no over-allocation, plan + reserve over HTTP |
 | `test_parser.py` | 32 | parsing, cleanup, retry, review flag, photos attached not parsed |
-| `test_repository.py` (B1 + B2) | 46 | mock and Postgres stores |
+| `test_repository.py` (B1 + B2) | 47 | mock and Postgres stores |
 | B1 tests | 35 | contract shape, auth, web endpoints, intake endpoint, sign-up |
 
 ## 5. Still open
@@ -307,6 +309,6 @@ reason `planned_share`), `quantity_covered`, `quantity_outstanding`,
 | Weights untuned | B2 | 0.30 / 0.25 / 0.18 / 0.15 / 0.12 are reasoned, not fitted to data |
 | Static fuel prices and delivery rates | B2 | `contract/delivery/*.json`; a live diesel source (e.g. Tankerkönig for DE) only has to replace `price_minor_per_litre` |
 | `/v1/matches` (v1) still lists full quantities | B2 | The web charity page now shows `/plan` by default (v1 list behind "Show all"); Team A's app still uses v1 |
-| `/plan` re-proposes a pair already reserved | B2 | After a partial reservation the plan returns that requirement × offer again as `proposed`, but the match id is per pair, so reserving it is a 409. The web hides those entries and counts their share as missing; the allocator should skip them or the reservation should top up |
+| `/v1/matches` re-proposes a pair already reserved | B2 + Team A | After a partial reservation v1 returns that requirement × offer again as `proposed`, but the match id is per pair, so reserving it is a 409. `/plan` skips reserved pairs (`repo.reserved_pairs` → `allocate(exclude=…)`); v1 is frozen, so the web hides them. Team A's app should treat a 409 there as "already reserved" |
 | Matching scale | B1 + B2 | The database loads all offers of a country per request; push the hard filters into SQL (PostGIS `ST_DWithin`) when listings grow |
 | Translations other than English | later | Per the README, all locales are filled in one pass at the end |

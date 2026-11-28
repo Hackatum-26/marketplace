@@ -77,6 +77,12 @@ class Repository(Protocol):
         offers fairly; callers never get other orgs' requirements returned."""
         ...
 
+    def reserved_pairs(self, *, country_code: str) -> set[tuple[UUID, UUID]]:
+        """(requirement id, offer id) of every reserved or confirmed match in
+        the country, across orgs. Server-side only, for the v2 allocator:
+        those pairs cannot be reserved again."""
+        ...
+
 
 OPEN_REQUIREMENT_STATUSES = (RequirementStatus.OPEN, RequirementStatus.PARTIALLY_MATCHED)
 
@@ -393,6 +399,16 @@ class MockRepository:
                 for r in self._requirements.values()
                 if r.country_code == code and r.status in OPEN_REQUIREMENT_STATUSES
             ]
+
+    def reserved_pairs(self, *, country_code: str) -> set[tuple[UUID, UUID]]:
+        code = country_code.upper()
+        with self._lock:
+            return {
+                (m.requirement_id, m.offer_id)
+                for m in self._matches.values()
+                if m.status in RESERVATION_STATUSES
+                and self._offers[m.offer_id].country_code == code
+            }
 
     def create_offer(self, offer: Offer, *, org_id: str) -> Offer:
         with self._lock:

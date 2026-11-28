@@ -474,6 +474,15 @@ class SupabaseRepository:
             )
             return [_requirement(r) for r in cur.fetchall()]
 
+    def reserved_pairs(self, *, country_code: str) -> set[tuple[UUID, UUID]]:
+        with self._tx() as cur:
+            cur.execute(
+                "select requirement_id, offer_id from public.matches "
+                "where country_code = %s and status::text = any(%s)",
+                (country_code.upper(), [s.value for s in RESERVATION_STATUSES]),
+            )
+            return {(r["requirement_id"], r["offer_id"]) for r in cur.fetchall()}
+
     def list_org_offers(self, *, org_id: str) -> list[Offer]:
         oid = _parse_uuid(org_id)
         if oid is None:

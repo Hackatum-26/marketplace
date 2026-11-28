@@ -93,6 +93,7 @@ def get_plan(requirement_id: str, principal: CurrentPrincipal) -> PlanResponse:
         competing,
         repo.list_offers(country_code=req.country_code),
         {req.country_code: load_region(req.country_code)},
+        exclude=repo.reserved_pairs(country_code=req.country_code),
     )
     plan = plans.get(req.id) or Plan(req)
     unit = req.quantity_required.unit

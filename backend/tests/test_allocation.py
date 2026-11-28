@@ -186,6 +186,17 @@ def test_plan_matches_carry_the_share_and_the_reason():
     assert share.params["shared_with"] == 1 and share.weight == 0.0
 
 
+def test_reserved_pairs_are_not_planned_again():
+    mine, theirs = req(DADAR), req(DADAR)
+    offer = _offer(COLABA, available=300)
+    plans = allocate(
+        [mine, theirs], [offer], REGIONS, now=NOW, router=None, exclude={(mine.id, offer.id)}
+    )
+    assert plans[mine.id].grants == []
+    # and it claims no share: the other requirement gets the whole offer
+    assert granted(plans[theirs.id]) == {offer.id: 300}
+
+
 # --------------------------------------------------------------------------
 # Endpoints
 # --------------------------------------------------------------------------
@@ -234,6 +245,22 @@ def test_plan_endpoint_and_reserving_the_plan(repo):
     assert m["offer_id"] == str(PASING_CEMENT)
     res = client.post(f"/v1/matches/{m['id']}/reserve", json={"quantity": m["quantity_matched"]})
     assert res.status_code == 200 and res.json()["status"] == "reserved"
+
+
+def test_plan_after_a_partial_reservation_only_proposes_reservable_matches(repo):
+    client = TestClient(app)
+    body = _de_requirement(500)
+    client.post("/v1/requirements:batch", json={"requirements": [body]})
+    [m] = client.get(f"/v1/requirements/{body['id']}/plan").json()["matches"]
+    part = {"value": 100, "unit": "kg"}
+    assert client.post(f"/v1/matches/{m['id']}/reserve", json={"quantity": part}).status_code == 200
+
+    plan = client.get(f"/v1/requirements/{body['id']}/plan").json()
+    # Pasing is the only cement in reach and this requirement already holds a
+    # reservation on it, so there is nothing left to propose.
+    assert plan["matches"] == []
+    assert plan["quantity_outstanding"] == {"value": 400.0, "unit": "kg"}
+    assert plan["complete"] is False
 
 
 def test_plan_of_someone_elses_requirement_is_404(repo):

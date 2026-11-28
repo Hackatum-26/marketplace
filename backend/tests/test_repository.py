@@ -526,3 +526,16 @@ def test_get_org_offer_is_owner_only(repo):
         with pytest.raises(HTTPException) as exc:
             repo.get_org_offer(str(CEMENT_DADAR), org_id=org)
         assert exc.value.status_code == 404
+
+
+def test_reserved_pairs_lists_reserved_matches_in_the_country(repo):
+    req = _cement_requirement(kg=100)
+    repo.upsert_requirements([req], org_id=ORG)
+    assert not any(r == req.id for r, _ in repo.reserved_pairs(country_code="IN"))
+    matches = {m.offer_id: m for m in repo.list_matches(str(req.id), org_id=ORG, limit=20)}
+    repo.reserve_match(str(matches[CEMENT_DADAR].id), Quantity(value=50, unit=Unit.KG), org_id=ORG)
+    pairs = repo.reserved_pairs(country_code="in")
+    assert (req.id, CEMENT_DADAR) in pairs
+    # proposals that were never reserved are not in it
+    assert all((req.id, oid) not in pairs for oid in matches if oid != CEMENT_DADAR)
+    assert (req.id, CEMENT_DADAR) not in repo.reserved_pairs(country_code="DE")

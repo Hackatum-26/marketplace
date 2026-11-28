@@ -130,9 +130,9 @@ function Matches({
     void load();
   }, [load, requirement.quantity_fulfilled?.value]);
 
-  // A requirement reserves from an offer once (the match id is per pair), so
-  // the plan can't top up an offer already reserved here: leave those out and
-  // count their planned share as still missing.
+  // A requirement reserves from an offer once (the match id is per pair).
+  // The plan already skips reserved pairs; the v1 list still returns them as
+  // proposals, which would 409, so leave those out here too.
   const reservedIds = new Set(reserved.map((m) => m.id));
   const shown = matches?.filter((m) => m.status === "proposed" && !reservedIds.has(m.id)) ?? null;
   const unit = requirement.quantity_required.unit;
