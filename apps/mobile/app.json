@@ -1,0 +1,31 @@
+{
+  "expo": {
+    "name": "Doel Site",
+    "slug": "doel-site",
+    "version": "1.0.0",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "org.doel.site"
+    },
+    "android": {
+      "package": "org.doel.site"
+    },
+    "web": {
+      "favicon": "./assets/icon.png"
+    },
+    "plugins": [
+      "expo-font",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow Doel Site to scan crew update codes.",
+          "recordAudioAndroid": false
+        }
+      ]
+    ],
+    "scheme": "doel-site"
+  }
+}

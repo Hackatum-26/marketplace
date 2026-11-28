@@ -1,0 +1,16 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'org.doel.site'
+version = '1.0.0'
+
+android {
+  namespace 'expo.modules.doelnearby'
+}
+
+dependencies {
+  // Nearby 19.5.x uses Kotlin metadata newer than Expo SDK 58's compiler.
+  implementation 'com.google.android.gms:play-services-nearby:19.3.0'
+}
