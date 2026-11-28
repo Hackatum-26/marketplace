@@ -9,6 +9,37 @@ confirms or overrides · **Open** = needs a decision.
 
 ---
 
+### D11 — Road distance via OpenRouteService, straight line as fallback · Decided · 2026-11-28
+
+- **What:** with `ORS_API_KEY` set, the matcher filters, scores and reports by
+  **road distance and drive time** from the OpenRouteService matrix API
+  (`app/matching/routing.py`). Without a key, it uses straight-line distance
+  as before.
+- **How:**
+  1. Straight-line distance is never longer than the road, so it is a free
+     pre-filter. Only offers already inside the radius in a straight line go
+     to ORS.
+  2. One matrix request covers the site and all those candidates (chunked at
+     49).
+  3. Then the radius check, the distance score and `Match.distance_m` use the
+     road value.
+- **Robustness:**
+  - Results are cached per (site, pickup) pair.
+  - A pair ORS cannot route uses straight line.
+  - Any error, timeout or quota response uses straight line, and ORS is
+    skipped for 60 s, so a dead service never slows listings.
+  - Tests and CI never call ORS: `conftest.py` clears the key.
+- **Contract:** unchanged. `within_radius` gained the params `by_road` and
+  `drive_min` (`None` for straight line). Reason params are an open object, and
+  the English string `{distance_km} km away` still works.
+- **Why:** straight line misjudges detours (rivers, highways, one-way
+  systems), and road distance is the basis for delivery cost later. ORS is
+  open-source routing on OpenStreetMap data, with a free tier.
+- **Limits:**
+  - The free tier has a daily quota; the cache keeps repeat listings off it.
+  - The profile is `driving-car` by default; set `ORS_PROFILE=driving-hgv` for
+    truck routing.
+
 ### D9 — Reason strings live in `web/src/i18n/en.json`, params set by the matcher · Decided · 2026-11-28
 
 - **What:** there is one English source for `match.reason.*`:

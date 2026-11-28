@@ -61,6 +61,14 @@ class Settings(BaseSettings):
 
     anthropic_api_key: str = ""
 
+    # Road distances for the matcher (B2, decision D11). With a key the
+    # matcher uses OpenRouteService road distance and drive time; without one
+    # (or if ORS fails) it uses straight-line distance. Free key:
+    # https://openrouteservice.org/dev/#/signup
+    ors_api_key: str = ""
+    ors_profile: str = "driving-car"  # or driving-hgv for trucks
+    ors_timeout_s: float = 5.0
+
     cors_origins: str = "http://localhost:3000,http://localhost:5173"
 
     @property
