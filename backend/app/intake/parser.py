@@ -19,10 +19,10 @@ from uuid import uuid4
 from pydantic import BaseModel, Field
 
 from app.contract_store import category_keys, load_region, taxonomy_for_country
-from app.intake.embeddings import suggest_categories
 from app.intake.llm import DummyLLM, LLMClient, ParsedItem, get_llm
-from app.normalise import canonical_enum, clean_attributes
+from app.normalise import clean_attributes
 from app.schemas import ItemSpec, Quantity, SpecSource, TaxonomyCategory
+from app.validation import spec_problems
 
 # A parse below this confidence should be confirmed by a human before it is listed.
 REVIEW_CONFIDENCE = 0.8
@@ -147,53 +147,8 @@ def validate_against_taxonomy(parsed: ParsedItem, *, country: str) -> list[str]:
     required attributes present, no attributes outside the taxonomy, and each
     value has the right type (enum values must be listed).
     """
-    cat = _category(parsed.category, country)
-    if cat is None:
-        problem = f"unknown_category: '{parsed.category}' is not in the {country.upper()} taxonomy"
-        closest = suggest_categories(parsed.category, country=country)
-        if closest:
-            problem += "; closest: " + ", ".join(key for key, _ in closest)
-        return [problem]
-
-    problems: list[str] = []
-
-    if parsed.quantity_unit != cat.unit:
-        problems.append(
-            f"unit_mismatch: {cat.key} is measured in {cat.unit}, got {parsed.quantity_unit}"
-        )
-
-    specs = {a.key: a for a in cat.attributes}
-
-    for key in parsed.attributes:
-        if key not in specs:
-            problems.append(f"unknown_attribute: '{key}' is not an attribute of {cat.key}")
-
-    for spec in specs.values():
-        if spec.required and spec.key not in parsed.attributes:
-            problems.append(f"missing_required: {cat.key} needs '{spec.key}'")
-
-    for key, value in parsed.attributes.items():
-        spec = specs.get(key)
-        if spec is None:
-            continue
-        if spec.type == "number":
-            if isinstance(value, bool) or not isinstance(value, int | float):
-                problems.append(f"bad_type: '{key}' must be a number, got {value!r}")
-            elif value < 0:
-                problems.append(f"bad_value: '{key}' must not be negative")
-        elif spec.type == "boolean":
-            if not isinstance(value, bool):
-                problems.append(f"bad_type: '{key}' must be true/false, got {value!r}")
-        elif spec.type == "enum":
-            if canonical_enum(value) not in spec.enum_values:
-                problems.append(
-                    f"bad_enum: '{key}' must be one of {spec.enum_values}, got {value!r}"
-                )
-        elif spec.type == "string":
-            if not isinstance(value, str):
-                problems.append(f"bad_type: '{key}' must be text, got {value!r}")
-
-    return problems
+    # The same rules the requirement and offer endpoints apply (app.validation).
+    return spec_problems(parsed.category, parsed.quantity_unit, parsed.attributes, country=country)
 
 
 def to_item_spec(

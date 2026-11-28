@@ -9,6 +9,76 @@ confirms or overrides · **Open** = needs a decision.
 
 ---
 
+### D15 — Matcher v2: fair allocation and combined plans · Decided · 2026-11-28
+
+- **What:** `app/matching/allocation.py` splits the available offers across
+  every open requirement in a country, with priority-weighted max-min
+  fairness:
+  1. The least-covered requirement, relative to `1 + priority`, is served
+     next.
+  2. It takes its best offer, preferring the least contested one among
+     near-equal scores.
+  3. It gets the fair share of that offer: the remainder split by weight
+     among the requirements competing for it.
+  Each requirement's grants form its **plan**, which combines several offers
+  when one isn't enough.
+- **Endpoint:** `GET /v1/requirements/{id}/plan` (web addition). The plan's
+  matches use the normal match ids, and `quantity_matched` is the planned
+  share, so the existing reserve endpoint works.
+- **Why:**
+  - In v1, two charities could both be shown the same 250 kg and the second
+    got a 409.
+  - In v1, a need larger than any single offer had no plan.
+- **Limits:**
+  - Grants are at least 2% of a need, which bounds the work.
+  - 100 × 100 takes about 1.5 s, mostly the v1 scoring.
+  - Other orgs' requirements are used for the split but never returned.
+
+### D14 — Reverse matching: offer → requirements · Decided · 2026-11-28
+
+- **What:** `match_offer` finds the open requirements an offer could serve.
+  It uses the same constraints, signals and match ids as the forward
+  direction, and ranks by score, then priority, then the earliest `needed_by`.
+- **Endpoint:** `GET /v1/offers/{id}/matches`, dealer-only, own offers.
+- **Why:** before this, matching only ran when a charity asked. A dealer
+  listing surplus could not see the demand for it.
+
+### D13 — Delivery cost and drive time in scoring · Decided · 2026-11-28
+
+- **What:**
+  - Delivery cost is estimated from load weight (vehicle and trips), road km
+    (or straight line × detour), diesel price and per-km costs.
+  - It becomes a **signal** with weight 0.15, relative to the other offers,
+    with the reason `delivery_estimate`.
+  - Drive time is a **hard limit** (`max_drive_min`) and the basis of the
+    distance signal when the road route is known.
+  - Config lives in `contract/delivery/{CC}.json` and `kg_per_unit.json`, new
+    files rather than new contract fields.
+- **Budget stays on the goods price.** `max_price` is the contract's price
+  for material, not transport.
+- **Weights:** distance 0.30 · price 0.25 · expiry 0.18 · delivery 0.15 ·
+  batch 0.12.
+- **Limits:** fuel prices and rates are static demo values. A live diesel
+  source only has to replace `price_minor_per_litre`.
+
+### D12 — One validator for requirements, offers and intake · Decided · 2026-11-28
+
+- **What:** `app/validation.py` checks the category, unit, attribute keys,
+  types, enum values and item country for every requirement and offer.
+  Attributes are cleaned first and stored cleaned.
+  - Offers must state their required attributes; requirements need not.
+  - A bad requirement is `rejected` (`invalid_item_spec`, with its problems),
+    which the contract already allows.
+  - A bad offer is a 422 listing every problem. This replaces the partial
+    category and unit check in the offers router.
+- **Why:** a typo in a requirement or offer used to mean it silently never
+  matched.
+- **Also, taxonomy 1.1.0:** 13 categories were added (mortar, gravel,
+  plywood, beam, mesh, PVC pipe, electrical wire, door, window, clay roof
+  tile, insulation, plasterboard, paint), so a basic house bill of materials
+  can match. The change is additive: the region configs pin 1.1.0, and items
+  stored as 1.0.0 stay valid.
+
 ### D11 — Road distance via OpenRouteService, straight line as fallback · Decided · 2026-11-28
 
 - **What:** with `ORS_API_KEY` set, the matcher filters, scores and reports by
@@ -148,5 +218,6 @@ confirms or overrides · **Open** = needs a decision.
 | O1 | Which AI provider (D7)? | team |
 | O2 | Confirm price semantics (D4) | B1, B2, Team A |
 | O3 | ~~Intake HTTP endpoint~~ Resolved: `POST /v1/intake:parse` (dealer or charity), a web-only addition outside the Team A contract, so no contract change | B1 |
-| O4 | Remove `SpecSource.photo_parse` in the next contract version (D6) | B2, Team A |
+| O4 | ~~Photo parsing~~ Resolved: there is no photo parsing; photos are just photos, attached as `photo_urls` (D6). `SpecSource.photo_parse` is never produced; it can be dropped in a future contract version | — |
+| O6 | Check taxonomy 1.1.0 against Team A's house-template materials | B2, Team A |
 | O5 | Real German seed city (D8) | team |

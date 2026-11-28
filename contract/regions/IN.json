@@ -7,7 +7,7 @@
   "timezone": "Asia/Kolkata",
   "standards_provider": "BIS",
   "match_radius_m": 50000,
-  "taxonomy_version": "1.0.0",
+  "taxonomy_version": "1.1.0",
   "receipt_template": "receipt.in.v1",
   "house_templates": [
     {

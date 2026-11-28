@@ -277,7 +277,13 @@ def test_reasons_are_codes_sorted_by_weight_and_sum_to_one():
     offer = _offer(price=inr(500), available_until=NOW + timedelta(days=5))
     _, reasons = score_offer(req, offer, REGION, now=NOW)
     codes = [r.code for r in reasons]
-    assert codes == ["within_radius", "price_under_budget", "expires_soon", "covers_requirement"]
+    assert codes == [
+        "within_radius",
+        "price_under_budget",
+        "expires_soon",
+        "delivery_estimate",
+        "covers_requirement",
+    ]
     assert sum(r.weight for r in reasons) == pytest.approx(1.0, abs=1e-3)
     assert all(" " not in r.code for r in reasons)  # i18n keys, not sentences
 
@@ -380,6 +386,7 @@ def test_every_emitted_reason_is_registered_with_its_params():
             seen.add(r.code)
     # the no-signal fallback can only be reached with no batch signal
     seen.add("exact_category")
+    seen.add("planned_share")  # emitted by matcher v2 plans, tested in test_allocation.py
     assert seen == set(REASON_PARAMS)
 
 

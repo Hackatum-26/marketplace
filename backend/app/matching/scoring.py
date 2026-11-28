@@ -24,6 +24,7 @@ import math
 from datetime import UTC, datetime
 from uuid import NAMESPACE_URL, UUID, uuid5
 
+from app.matching import delivery
 from app.matching.routing import DistanceProvider, Route, get_router
 from app.normalise import convert_quantity
 from app.schemas import (
@@ -40,11 +41,14 @@ from app.schemas import (
 
 EARTH_RADIUS_M = 6_371_000
 
+# Decision D13: delivery cost is its own signal. Distance uses drive time when
+# the road route is known. Sum is 1.
 WEIGHTS = {
-    "distance": 0.40,
+    "distance": 0.30,
     "price": 0.25,
-    "expiry": 0.20,
-    "batch": 0.15,
+    "expiry": 0.18,
+    "delivery": 0.15,
+    "batch": 0.12,
 }
 
 # Offers expiring within this many days get an expiry boost, scaled linearly.
@@ -69,7 +73,13 @@ REASON_PARAMS: dict[str, frozenset[str]] = {
     "price": frozenset({"amount_minor", "currency"}),
     "expires_soon": frozenset({"days", "date"}),
     "covers_requirement": frozenset({"percent"}),
+    # Estimated pickup cost for quantity_matched (app/matching/delivery.py).
+    # amount is major units as text for display; amount_minor is the value.
+    "delivery_estimate": frozenset({"amount_minor", "currency", "amount", "vehicle", "trips"}),
     "exact_category": frozenset(),
+    # Matcher v2 plans only (app/matching/allocation.py): the planned share of
+    # this offer, and how many other open requirements it is split with.
+    "planned_share": frozenset({"quantity", "unit", "shared_with"}),
 }
 
 _MATCH_NAMESPACE = uuid5(NAMESPACE_URL, "doel:match")
@@ -118,6 +128,36 @@ def distance_m(
     if routes and offer.id in routes:
         return routes[offer.id].distance_m
     return straight_line_m(requirement, offer)
+
+
+def drive_min(offer: Offer, routes: "Routes | None") -> float | None:
+    """Drive time in minutes by road, or None when no road route is known."""
+    route = (routes or {}).get(offer.id)
+    if route is None or route.duration_s is None:
+        return None
+    return route.duration_s / 60
+
+
+def matched_quantity(requirement: MaterialRequirement, offer: Offer) -> float:
+    """What one pickup from this offer would cover, in the requirement's unit."""
+    unit = requirement.quantity_required.unit
+    return min(requirement_outstanding(requirement), offer_remaining(offer, unit) or 0.0)
+
+
+def delivery_estimate(
+    requirement: MaterialRequirement, offer: Offer, routes: "Routes | None" = None
+) -> "delivery.DeliveryEstimate | None":
+    """Estimated cost of picking up `matched_quantity` (decision D13)."""
+    d = distance_m(requirement, offer, routes)
+    if d is None:
+        return None
+    return delivery.estimate(
+        country=requirement.country_code,
+        category=requirement.item_spec.category,
+        quantity=matched_quantity(requirement, offer),
+        distance_m=d,
+        by_road=offer.id in (routes or {}),
+    )
 
 
 def straight_line_m(requirement: MaterialRequirement, offer: Offer) -> int | None:
@@ -235,6 +275,11 @@ def passes_hard_constraints(
     d = distance_m(requirement, offer, routes)
     if d is not None and d > region.match_radius_m:
         return False
+    # How long the drive takes, when the road route is known (decision D13)
+    drive = drive_min(offer, routes)
+    cfg = delivery.delivery_config(requirement.country_code)
+    if drive is not None and cfg is not None and drive > cfg.max_drive_min:
+        return False
 
     # What it costs (donations always pass)
     if requirement.max_price is not None and offer.price is not None:
@@ -261,25 +306,59 @@ def _signals(
     region: RegionConfig,
     now: datetime,
     routes: Routes | None = None,
+    delivery_range: tuple[float, float] | None = None,
 ) -> dict[str, tuple[float, MatchReason]]:
-    """Each available signal as (value in 0..1, reason). Missing data → no entry."""
+    """Each available signal as (value in 0..1, reason). Missing data → no entry.
+
+    `delivery_range` is the (cheapest, dearest) delivery cost per unit among
+    the offers being ranked together; without it the delivery signal is
+    neutral (one offer alone has nothing to compare against).
+    """
     unit = requirement.quantity_required.unit
     out: dict[str, tuple[float, MatchReason]] = {}
+    cfg = delivery.delivery_config(requirement.country_code)
 
-    # Distance: 1 at the site, 0 at the radius edge.
+    # Distance: drive time when the road route is known (1 at the site, 0 at
+    # the max drive time), otherwise km (0 at the radius edge).
     d = distance_m(requirement, offer, routes)
     if d is not None:
-        value = 1.0 - d / region.match_radius_m if region.match_radius_m > 0 else 1.0
-        route = (routes or {}).get(offer.id)
-        drive_min = round(route.duration_s / 60) if route and route.duration_s is not None else None
+        minutes = drive_min(offer, routes)
+        if minutes is not None and cfg is not None and cfg.max_drive_min > 0:
+            value = 1.0 - minutes / cfg.max_drive_min
+        else:
+            value = 1.0 - d / region.match_radius_m if region.match_radius_m > 0 else 1.0
         out["distance"] = (
             _clamp(value),
             MatchReason(
                 code="within_radius",
                 params={
                     "distance_km": round(d / 1000, 1),
-                    "by_road": route is not None,
-                    "drive_min": drive_min,
+                    "by_road": offer.id in (routes or {}),
+                    "drive_min": None if minutes is None else round(minutes),
+                },
+            ),
+        )
+
+    # Delivery: estimated pickup cost for what this offer would cover.
+    est = delivery_estimate(requirement, offer, routes)
+    matched = matched_quantity(requirement, offer)
+    if est is not None and matched > 0:
+        per_unit = est.amount_minor / matched
+        if delivery_range is not None and delivery_range[1] > delivery_range[0]:
+            lo, hi = delivery_range
+            value = 1.0 - (per_unit - lo) / (hi - lo)
+        else:
+            value = NEUTRAL
+        out["delivery"] = (
+            _clamp(value),
+            MatchReason(
+                code="delivery_estimate",
+                params={
+                    "amount_minor": est.amount_minor,
+                    "currency": est.currency,
+                    "amount": est.amount,
+                    "vehicle": est.vehicle,
+                    "trips": est.trips,
                 },
             ),
         )
@@ -352,6 +431,7 @@ def score_offer(
     *,
     now: datetime | None = None,
     routes: Routes | None = None,
+    delivery_range: tuple[float, float] | None = None,
 ) -> tuple[float, list[MatchReason]]:
     """Weighted score in [0, 1] over the available signals, plus one reason each.
 
@@ -359,7 +439,7 @@ def score_offer(
     so missing data never drags a score down. Reasons are sorted by weight,
     most important first.
     """
-    signals = _signals(requirement, offer, region, _now(now), routes)
+    signals = _signals(requirement, offer, region, _now(now), routes, delivery_range)
 
     if not signals:
         return NEUTRAL, [MatchReason(code="exact_category", params={}, weight=1.0)]
@@ -401,13 +481,32 @@ def rank_offers(
         return []
 
     now = _now(now)
+    eligible = [
+        o for o in offers if passes_hard_constraints(requirement, o, region, now=now, routes=routes)
+    ]
+    span = _delivery_range(requirement, eligible, routes)
     scored = [
-        (offer, *score_offer(requirement, offer, region, now=now, routes=routes))
-        for offer in offers
-        if passes_hard_constraints(requirement, offer, region, now=now, routes=routes)
+        (
+            offer,
+            *score_offer(requirement, offer, region, now=now, routes=routes, delivery_range=span),
+        )
+        for offer in eligible
     ]
     scored.sort(key=lambda row: (-row[1], str(row[0].id)))
     return scored[:limit]
+
+
+def _delivery_range(
+    requirement: MaterialRequirement, offers: list[Offer], routes: Routes | None
+) -> tuple[float, float] | None:
+    """(cheapest, dearest) delivery cost per unit among `offers`."""
+    per_unit = []
+    for offer in offers:
+        est = delivery_estimate(requirement, offer, routes)
+        matched = matched_quantity(requirement, offer)
+        if est is not None and matched > 0:
+            per_unit.append(est.amount_minor / matched)
+    return (min(per_unit), max(per_unit)) if per_unit else None
 
 
 def match_id(requirement_id: UUID, offer_id: UUID) -> UUID:
@@ -473,4 +572,74 @@ def match_requirement(
     return [
         build_match(requirement, offer, score, reasons, now=now, routes=routes)
         for offer, score, reasons in ranked
+    ]
+
+
+# --------------------------------------------------------------------------
+# Reverse direction: offer → requirements (decision D14)
+# --------------------------------------------------------------------------
+
+
+def match_offer(
+    offer: Offer,
+    requirements: list[MaterialRequirement],
+    region: RegionConfig,
+    limit: int = 20,
+    *,
+    now: datetime | None = None,
+    router: DistanceProvider | None = _DEFAULT,  # type: ignore[assignment]
+) -> list[Match]:
+    """The requirements a new or existing offer could serve, best first.
+
+    Same hard constraints and signals as the forward direction, and the same
+    deterministic match id for a pair, so both sides talk about one match.
+    Ranked by score, then requirement priority (higher first), then the
+    earliest `needed_by`. Road distances come from one router request with
+    the offer's pickup point as origin.
+    """
+    now = _now(now)
+    if router is _DEFAULT:
+        router = get_router()
+    if region.country_code != offer.country_code:
+        raise ValueError(
+            f"region {region.country_code} does not match offer country {offer.country_code}"
+        )
+
+    open_reqs = [
+        r
+        for r in requirements
+        if r.status not in _CLOSED_REQUIREMENT
+        and requirement_outstanding(r) > 0
+        and r.org_id != offer.org_id  # an org does not supply itself
+        and passes_hard_constraints(r, offer, region, now=now)
+    ]
+
+    routes_for: dict[UUID, Routes] = {}
+    located = [r for r in open_reqs if r.location is not None]
+    if router is not None and located:
+        found = router.routes(offer.pickup_location, [r.location for r in located])
+        routes_for = {
+            r.id: {offer.id: route} for r, route in zip(located, found, strict=True) if route
+        }
+
+    scored = []
+    for req in open_reqs:
+        routes = routes_for.get(req.id)
+        if not passes_hard_constraints(req, offer, region, now=now, routes=routes):
+            continue  # too far by road
+        score, reasons = score_offer(req, offer, region, now=now, routes=routes)
+        scored.append((req, score, reasons, routes))
+
+    far_future = datetime.max.replace(tzinfo=UTC)
+    scored.sort(
+        key=lambda row: (
+            -row[1],
+            -row[0].priority,
+            _utc(row[0].needed_by) or far_future,
+            str(row[0].id),
+        )
+    )
+    return [
+        build_match(req, offer, score, reasons, now=now, routes=routes)
+        for req, score, reasons, routes in scored[:limit]
     ]

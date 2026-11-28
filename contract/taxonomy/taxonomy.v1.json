@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "categories": [
     {
       "key": "brick.clay.solid",
@@ -120,6 +120,139 @@
         { "key": "length_mm", "type": "number", "unit": "mm", "required": true },
         { "key": "width_mm", "type": "number", "unit": "mm", "required": true },
         { "key": "height_mm", "type": "number", "unit": "mm", "required": true }
+      ]
+    },
+    {
+      "key": "mortar.dry_mix",
+      "label_key": "taxonomy.mortar.dry_mix",
+      "unit": "kg",
+      "parent": "mortar",
+      "attributes": [
+        { "key": "bag_kg", "type": "number", "unit": "kg" },
+        { "key": "mix_type", "type": "string" }
+      ]
+    },
+    {
+      "key": "aggregate.gravel",
+      "label_key": "taxonomy.aggregate.gravel",
+      "unit": "m3",
+      "parent": "aggregate",
+      "attributes": [
+        { "key": "size_mm", "type": "number", "unit": "mm" },
+        { "key": "washed", "type": "boolean" }
+      ]
+    },
+    {
+      "key": "timber.plywood",
+      "label_key": "taxonomy.timber.plywood",
+      "unit": "m2",
+      "parent": "timber",
+      "attributes": [
+        { "key": "thickness_mm", "type": "number", "unit": "mm", "required": true },
+        { "key": "grade", "type": "enum", "enum_values": ["MR", "BWR", "BWP"], "countries": ["IN"]},
+        { "key": "en636_class", "type": "enum", "enum_values": ["EN 636-1", "EN 636-2", "EN 636-3"], "countries": ["DE"]}
+      ]
+    },
+    {
+      "key": "timber.beam",
+      "label_key": "taxonomy.timber.beam",
+      "unit": "m",
+      "parent": "timber",
+      "attributes": [
+        { "key": "width_mm", "type": "number", "unit": "mm" },
+        { "key": "height_mm", "type": "number", "unit": "mm" },
+        { "key": "species", "type": "string" },
+        { "key": "treated", "type": "boolean" }
+      ]
+    },
+    {
+      "key": "steel.mesh",
+      "label_key": "taxonomy.steel.mesh",
+      "unit": "m2",
+      "parent": "steel",
+      "attributes": [
+        { "key": "wire_mm", "type": "number", "unit": "mm" },
+        { "key": "mesh_mm", "type": "number", "unit": "mm" }
+      ]
+    },
+    {
+      "key": "pipe.pvc",
+      "label_key": "taxonomy.pipe.pvc",
+      "unit": "m",
+      "parent": "pipe",
+      "attributes": [
+        { "key": "diameter_mm", "type": "number", "unit": "mm", "required": true },
+        { "key": "pressure_class", "type": "string" }
+      ]
+    },
+    {
+      "key": "wire.electrical",
+      "label_key": "taxonomy.wire.electrical",
+      "unit": "m",
+      "parent": "wire",
+      "attributes": [
+        { "key": "cross_section_mm2", "type": "number", "unit": "mm2", "required": true },
+        { "key": "cores", "type": "number" }
+      ]
+    },
+    {
+      "key": "door.wooden",
+      "label_key": "taxonomy.door.wooden",
+      "unit": "pcs",
+      "parent": "door",
+      "attributes": [
+        { "key": "width_mm", "type": "number", "unit": "mm" },
+        { "key": "height_mm", "type": "number", "unit": "mm" },
+        { "key": "frame_included", "type": "boolean" }
+      ]
+    },
+    {
+      "key": "window.frame",
+      "label_key": "taxonomy.window.frame",
+      "unit": "pcs",
+      "parent": "window",
+      "attributes": [
+        { "key": "width_mm", "type": "number", "unit": "mm" },
+        { "key": "height_mm", "type": "number", "unit": "mm" },
+        { "key": "glazing", "type": "enum", "enum_values": ["single", "double", "triple"]},
+        { "key": "material", "type": "string" }
+      ]
+    },
+    {
+      "key": "roofing.tile.clay",
+      "label_key": "taxonomy.roofing.tile.clay",
+      "unit": "pcs",
+      "parent": "roofing",
+      "attributes": [
+        { "key": "profile", "type": "string" }
+      ]
+    },
+    {
+      "key": "insulation.mineral_wool",
+      "label_key": "taxonomy.insulation.mineral_wool",
+      "unit": "m2",
+      "parent": "insulation",
+      "attributes": [
+        { "key": "thickness_mm", "type": "number", "unit": "mm", "required": true }
+      ]
+    },
+    {
+      "key": "board.gypsum",
+      "label_key": "taxonomy.board.gypsum",
+      "unit": "m2",
+      "parent": "board",
+      "attributes": [
+        { "key": "thickness_mm", "type": "number", "unit": "mm", "required": true }
+      ]
+    },
+    {
+      "key": "paint.emulsion",
+      "label_key": "taxonomy.paint.emulsion",
+      "unit": "l",
+      "parent": "paint",
+      "attributes": [
+        { "key": "colour", "type": "string" },
+        { "key": "interior", "type": "boolean" }
       ]
     }
   ]
