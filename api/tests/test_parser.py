@@ -1,13 +1,13 @@
-"""Intake parser tests. The Claude client is faked, so no API key is needed."""
-
-from types import SimpleNamespace
+"""Intake parser tests. No AI provider is involved: the pipeline is tested
+with a scripted fake LLMClient, and the default DummyLLM is tested directly."""
 
 import pytest
 
-from app.intake import parser
+from app.intake.llm import DummyLLM, get_llm
 from app.intake.parser import (
     ParsedItem,
     parse_text_validated,
+    system_prompt,
     to_item_spec,
     validate_against_taxonomy,
 )
@@ -94,63 +94,62 @@ def test_to_item_spec_keeps_condition_and_canonicalises_enums():
 # --------------------------------------------------------------------------
 
 
-class FakeClient:
-    def __init__(self, outputs: list[ParsedItem]):
+class FakeLLM:
+    """Scripted LLMClient: returns the given answers in order, records calls."""
+
+    def __init__(self, *outputs: ParsedItem):
         self._outputs = list(outputs)
         self.calls: list[dict] = []
-        self.messages = SimpleNamespace(parse=self._parse)
 
-    def _parse(self, **kwargs):
-        self.calls.append(kwargs)
-        return SimpleNamespace(parsed_output=self._outputs.pop(0))
-
-
-@pytest.fixture
-def fake(monkeypatch):
-    def install(*outputs: ParsedItem) -> FakeClient:
-        client = FakeClient(list(outputs))
-        monkeypatch.setattr(parser, "_client", lambda: client)
-        return client
-
-    return install
+    def extract(self, text, *, country, system_prompt, problems):
+        self.calls.append(
+            {"text": text, "country": country, "system": system_prompt, "problems": problems}
+        )
+        return self._outputs.pop(0)
 
 
-def test_prompt_carries_country_taxonomy(fake):
-    client = fake(_item())
-    parse_text_validated("10 bags OPC 53", country="IN")
-    system = client.calls[0]["system"]
-    assert "cement.opc" in system
-    assert "bis_class" in system  # IN-only attribute is offered
-    assert "din_strength_class" not in system  # DE-only is not
-    assert client.calls[0]["output_format"] is ParsedItem
+def test_prompt_carries_country_taxonomy():
+    prompt = system_prompt("IN")
+    assert "cement.opc" in prompt
+    assert "bis_class" in prompt  # IN-only attribute is offered
+    assert "din_strength_class" not in prompt  # DE-only is not
 
 
-def test_valid_first_answer_needs_no_retry(fake):
-    client = fake(_item())
-    result = parse_text_validated("10 bags OPC 53", country="IN")
+def test_provider_receives_prompt_and_text():
+    llm = FakeLLM(_item())
+    parse_text_validated("10 bags OPC 53", country="IN", llm=llm)
+    [call] = llm.calls
+    assert call["text"] == "10 bags OPC 53"
+    assert call["system"] == system_prompt("IN")
+    assert call["problems"] == []
+
+
+def test_valid_first_answer_needs_no_retry():
+    llm = FakeLLM(_item())
+    result = parse_text_validated("10 bags OPC 53", country="IN", llm=llm)
     assert result.problems == [] and result.attempts == 1
-    assert len(client.calls) == 1
+    assert len(llm.calls) == 1
     assert not result.needs_review
 
 
-def test_invalid_answer_is_retried_with_problems(fake):
-    client = fake(_item(category="cement"), _item())
-    result = parse_text_validated("10 bags OPC 53", country="IN")
+def test_invalid_answer_is_retried_with_problems():
+    llm = FakeLLM(_item(category="cement"), _item())
+    result = parse_text_validated("10 bags OPC 53", country="IN", llm=llm)
     assert result.problems == [] and result.attempts == 2
-    retry_text = client.calls[1]["messages"][0]["content"]
-    assert "unknown_category" in retry_text
+    assert llm.calls[1]["text"] == "10 bags OPC 53"  # original text, unchanged
+    assert any(p.startswith("unknown_category") for p in llm.calls[1]["problems"])
 
 
-def test_still_invalid_after_retry_is_flagged(fake):
-    fake(_item(category="cement"), _item(category="cement"))
-    result = parse_text_validated("something", country="IN")
+def test_still_invalid_after_retry_is_flagged():
+    llm = FakeLLM(_item(category="cement"), _item(category="cement"))
+    result = parse_text_validated("something", country="IN", llm=llm)
     assert result.problems
     assert result.needs_review
 
 
-def test_low_confidence_needs_review(fake):
-    fake(_item(confidence=0.4))
-    assert parse_text_validated("maybe cement?", country="IN").needs_review
+def test_low_confidence_needs_review():
+    llm = FakeLLM(_item(confidence=0.4))
+    assert parse_text_validated("maybe cement?", country="IN", llm=llm).needs_review
 
 
 # --------------------------------------------------------------------------
@@ -163,24 +162,24 @@ def test_unknown_category_problem_suggests_closest():
     assert "closest: steel.rebar" in problem
 
 
-def test_cleanup_saves_a_retry(fake):
+def test_cleanup_saves_a_retry():
     messy = _item(
         category="steel.rebar",
         attributes={"Diameter MM": "12 mm", "grade": "fe500"},
     )
-    client = fake(messy)
-    result = parse_text_validated("12mm TMT fe500, 800 kg", country="IN")
-    assert result.problems == [] and len(client.calls) == 1
+    llm = FakeLLM(messy)
+    result = parse_text_validated("12mm TMT fe500, 800 kg", country="IN", llm=llm)
+    assert result.problems == [] and len(llm.calls) == 1
     assert result.parsed.attributes == {"diameter_mm": 12, "grade": "Fe500"}
 
 
-def test_retry_prompt_carries_suggestions(fake):
-    client = fake(
+def test_retry_carries_suggestions():
+    llm = FakeLLM(
         _item(category="sariya"), _item(category="steel.rebar", attributes={"diameter_mm": 12})
     )
-    result = parse_text_validated("sariya 12mm", country="IN")
+    result = parse_text_validated("sariya 12mm", country="IN", llm=llm)
     assert result.attempts == 2
-    assert "closest: steel.rebar" in client.calls[1]["messages"][0]["content"]
+    assert "closest: steel.rebar" in llm.calls[1]["problems"][0]
 
 
 # --------------------------------------------------------------------------
@@ -196,8 +195,85 @@ def test_photos_are_attached_unchanged():
     assert to_item_spec(_item(), country="IN").photo_urls == []
 
 
-def test_model_only_ever_receives_text(fake):
-    client = fake(_item(category="cement"), _item())
-    parse_text_validated("10 bags OPC 53", country="IN")
-    for call in client.calls:
-        assert isinstance(call["messages"][0]["content"], str)
+def test_provider_only_ever_receives_text():
+    llm = FakeLLM(_item(category="cement"), _item())
+    parse_text_validated("10 bags OPC 53", country="IN", llm=llm)
+    assert all(isinstance(c["text"], str) for c in llm.calls)
+
+
+# --------------------------------------------------------------------------
+# Default provider: the dummy
+# --------------------------------------------------------------------------
+
+
+def test_default_provider_is_the_dummy():
+    assert isinstance(get_llm(), DummyLLM)
+
+
+def test_pipeline_runs_with_no_provider_configured():
+    result = parse_text_validated("800 kg TMT sariya 12mm Fe500", country="IN")
+    assert result.problems == []
+    assert result.parsed.category == "steel.rebar"
+    assert result.needs_review  # dummy output is always confirmed by a human
+
+
+@pytest.mark.parametrize(
+    "text, category, value, unit, attributes",
+    [
+        ("20 bags OPC 53 cement", "cement.opc", 1000, "kg", {"grade": "53"}),
+        (
+            "800 kg TMT sariya 12mm Fe500",
+            "steel.rebar",
+            800,
+            "kg",
+            {"grade": "Fe500", "diameter_mm": 12},
+        ),
+        (
+            "3000 red bricks 230x110x75 class 7.5",
+            "brick.clay.solid",
+            3000,
+            "pcs",
+            {"bis_class": "7.5", "length_mm": 230, "width_mm": 110, "height_mm": 75},
+        ),
+        (
+            "6 cum river sand zone II washed",
+            "aggregate.sand",
+            6,
+            "m3",
+            {"zone": "II", "washed": True},
+        ),
+        (
+            "120 sqm GI roofing sheet 0.5 mm",
+            "roofing.sheet.metal",
+            120,
+            "m2",
+            {"thickness_mm": 0.5},
+        ),
+        ("wooden planks 40 m untreated", "timber.plank", 40, "m", {"treated": False}),
+        ("cement 53 grade", "cement.opc", 0, "kg", {"grade": "53"}),
+    ],
+)
+def test_dummy_extracts(text, category, value, unit, attributes):
+    out = DummyLLM().extract(text, country="IN", system_prompt="", problems=[])
+    assert out.category == category
+    assert out.quantity_value == pytest.approx(value, rel=1e-3)
+    assert out.quantity_unit == unit
+    assert out.attributes == attributes
+
+
+def test_dummy_converts_units():
+    out = DummyLLM().extract(
+        "used ceramic floor tiles 200 sqft", country="IN", system_prompt="", problems=[]
+    )
+    assert out.quantity_value == pytest.approx(18.58, abs=0.01)
+    assert out.condition == "used"
+
+
+def test_dummy_reports_unknown_instead_of_guessing():
+    out = DummyLLM().extract("some random stuff", country="IN", system_prompt="", problems=[])
+    assert out.category == "unknown" and out.confidence == 0
+
+
+def test_dummy_confidence_is_capped_below_review_threshold():
+    out = DummyLLM().extract("20 bags OPC 53 cement", country="IN", system_prompt="", problems=[])
+    assert out.confidence < 0.8

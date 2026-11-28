@@ -9,20 +9,20 @@ by a human. Split so B1 and B2 don't block each other.
 cd api
 uv venv --python 3.12
 uv pip install -e ".[dev]"
-.venv/Scripts/python -m pytest -q          # 8 passed, 3 skipped
+.venv/Scripts/python -m pytest -q          # all pass, no keys or DB needed
 .venv/Scripts/python -m uvicorn app.main:app --reload
 ```
 
 `MOCK_MODE=true` is the default, so the API boots with **no Supabase and no
-API keys**. All 7 contract endpoints are routed; the ones with no logic yet
-return `501`, which is the signal to Team A that the shape is frozen but the
-body isn't filled in.
+API keys**. All 7 contract endpoints answer in mock mode, served by
+`MockRepository` from `contract/fixtures/` (B2).
 
 - `GET /v1/health` → works
 - `GET /v1/regions/{country}` → works (IN, DE)
 - `GET /v1/taxonomy?country=XX` → works, country-filtered attributes
 - `/v1/requirements:batch`, `/v1/requirements/{id}/matches`,
-  `/v1/matches/{id}/reserve`, `/v1/changes` → routed, `501`
+  `/v1/matches/{id}/reserve`, `/v1/changes` → work in mock mode;
+  `SupabaseRepository` still returns `501`
 - Interactive docs at `http://localhost:8000/docs`
 
 ## Tooling
@@ -95,10 +95,19 @@ shared secret — it signs user tokens with a rotatable ES256 key instead.
 nothing to copy here. Only set `SUPABASE_JWKS_URL` /
 `SUPABASE_JWT_ISSUER` if a project is old enough to still be HS256.
 
-### 2. Anthropic API key (B2, ~2 min)
+### 2. AI provider (B2) — not chosen yet, nothing to do
 
-console.anthropic.com → API keys → `ANTHROPIC_API_KEY` in `api/.env`. Only the
-intake parser needs it; everything else runs without.
+B2 decision (see [docs/03-decision-log.md](docs/03-decision-log.md)): **no AI
+provider is chosen, so no key is needed.** The intake parser calls an
+`LLMClient` (`api/app/intake/llm.py`) whose default is `DummyLLM`, a
+deterministic rule-based stand-in. **Only listing text is parsed; photos are
+just photos** — attached to the listing as `photo_urls` and never sent to a
+model.
+
+When a provider is chosen, B2 implements `LLMClient.extract`, returns it from
+`get_llm()`, and adds its key here and to the Vercel table below.
+`ANTHROPIC_API_KEY` in `config.py`, `.env.example` and `docker-compose.yml` is
+a scaffold leftover and currently unused.
 
 ### 3. Deployment target — Vercel, one project (~5 min)
 
@@ -121,7 +130,6 @@ configure on that side.
    | Variable | Value |
    | -------- | ----- |
    | `MOCK_MODE` | `true` (keep this until `SupabaseRepository` is actually implemented) |
-   | `ANTHROPIC_API_KEY` | from step 2 below |
    | `SUPABASE_URL` | from step 1 above |
    | `SUPABASE_PUBLISHABLE_KEY` | from step 1 above |
    | `SUPABASE_SECRET_KEY` | from step 1 above |
@@ -134,9 +142,11 @@ configure on that side.
 Vercel's GitHub app deploys on push on its own. `.github/workflows/ci.yml` is
 CI only (lint, tests, contract validation), separate from the deploy.
 
-**Known risk:** Vercel's Python functions have a request-duration cap, and
-LLM photo parsing (`app/intake/parser.py`) is the one call likely to exceed
-it. Test that path early. If it trips, the Dockerfile under `api/` already
+**Known risk:** Vercel's Python functions have a request-duration cap. Today
+nothing calls a model (the parser runs on the dummy), so nothing is at risk.
+Once an AI provider is chosen, the LLM **text** parse (`app/intake/parser.py`)
+is the one call that could approach it — photos are never parsed. If it trips,
+the Dockerfile under `api/` already
 runs the same app as a long-lived container — moving just that service to
 Fly.io or Railway is a ~10-minute change that doesn't touch the frontend or
 the contract.
@@ -145,7 +155,7 @@ the contract.
 | ----- | -------- | --- |
 | Postgres + auth + RLS | Supabase (Frankfurt) | PostGIS + row-level security out of the box, EU data residency |
 | API + static web | Vercel (one project) | git-push deploy, preview URL per branch, fastest to iterate |
-| Escape hatch for the API only | Fly.io / Railway, from the existing Dockerfile | if serverless timeouts bite on photo parsing |
+| Escape hatch for the API only | Fly.io / Railway, from the existing Dockerfile | if serverless timeouts bite on LLM text parsing, once a provider is chosen |
 
 ## Division of labour
 
@@ -170,14 +180,15 @@ frozen contract. Fill `MockRepository` from `contract/fixtures/` and B1's
 | # | Task | Blocked on |
 | - | ---- | ---------- |
 | 1 | `contract/taxonomy/taxonomy.v1.json` — 8 categories seeded, extend | nothing |
-| 2 | `app/intake/parser.py` — prompt + structured output written; fill `validate_against_taxonomy` | API key |
-| 3 | `app/normalise.py` — conversion tables written, 3 functions to fill | nothing |
-| 4 | `app/matching/scoring.py` — haversine works and is tested; fill the 3 stubs | nothing |
-| 5 | Fixtures + unit tests (3 skipped tests are waiting) | 4 |
-| 6 | `MockRepository` — wire the matcher into it | 4 |
+| 2 | `app/intake/parser.py` — text only; validation, cleanup, retry done; runs on the dummy provider | AI provider choice (for a real model) |
+| 3 | `app/normalise.py` — units, money, currency, attribute cleanup done | nothing |
+| 4 | `app/matching/scoring.py` — matcher v1 done | nothing |
+| 5 | Fixtures + unit tests — done | nothing |
+| 6 | `MockRepository` — matcher, reserve and change feed wired | nothing |
 
-B2 is almost entirely unblocked. Only the parser needs a key, and task 4 (the
-matcher, the actual demo centrepiece) needs nothing at all.
+Current state per algorithm: [docs/02-b2-implementation-status.md](docs/02-b2-implementation-status.md).
+B2 decisions: [docs/03-decision-log.md](docs/03-decision-log.md).
+Nothing in B2 needs a key or a database.
 
 ## Contract rules
 

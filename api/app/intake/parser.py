@@ -3,28 +3,26 @@
 Only the text is parsed. Photos are not analysed: they are attached to the
 listing as they are (`ItemSpec.photo_urls`, see `to_item_spec`).
 
-Uses structured outputs (`client.messages.parse`) so the model returns a
-validated ParsedItem rather than JSON we have to repair. The LLM never sees
-a free choice of category: the prompt carries the country's taxonomy, and
-`validate_against_taxonomy` rejects anything off-vocabulary afterwards.
+The AI provider is not chosen yet: the parser talks to an `LLMClient`
+(`app/intake/llm.py`), which defaults to a deterministic dummy. The prompt
+below is what a real provider will send; the dummy ignores it. Either way the
+output never gets a free choice of category: `validate_against_taxonomy`
+rejects anything off-vocabulary afterwards.
 
-Flow: parse → validate → (one retry with the problems fed back) → caller
-decides. A parse that still has problems is returned with its problem list
-so the UI can ask the dealer to correct it, rather than being stored.
+Flow: extract → clean → validate → (one retry with the problems fed back) →
+caller decides. A parse that still has problems is returned with its problem
+list so the UI can ask the dealer to correct it, rather than being stored.
 """
 
 from uuid import uuid4
 
-import anthropic
 from pydantic import BaseModel, Field
 
-from app.config import get_settings
 from app.contract_store import category_keys, load_region, taxonomy_for_country
 from app.intake.embeddings import suggest_categories
+from app.intake.llm import DummyLLM, LLMClient, ParsedItem, get_llm
 from app.normalise import canonical_enum, clean_attributes
-from app.schemas import Condition, ItemSpec, Quantity, SpecSource, TaxonomyCategory, Unit
-
-MODEL = "claude-opus-5-5"
+from app.schemas import ItemSpec, Quantity, SpecSource, TaxonomyCategory
 
 # A parse below this confidence should be confirmed by a human before it is listed.
 REVIEW_CONFIDENCE = 0.8
@@ -46,18 +44,6 @@ For enum attributes use one of the listed values exactly.
 Available categories for this country:
 {taxonomy_block}
 """
-
-
-class ParsedItem(BaseModel):
-    """What the model returns. Narrower than ItemSpec on purpose."""
-
-    category: str
-    quantity_value: float = Field(ge=0)
-    quantity_unit: Unit
-    attributes: dict[str, str | float | bool] = Field(default_factory=dict)
-    condition: Condition = Condition.SURPLUS
-    description: str | None = None
-    confidence: float = Field(ge=0, le=1)
 
 
 class ParseResult(BaseModel):
@@ -87,11 +73,13 @@ def _taxonomy_block(country: str) -> str:
     return "\n".join(lines)
 
 
-def _client() -> anthropic.Anthropic:
-    return anthropic.Anthropic(api_key=get_settings().anthropic_api_key)
+def system_prompt(country: str) -> str:
+    """The instructions a real provider sends, with the country's taxonomy."""
+    return SYSTEM_PROMPT.format(taxonomy_block=_taxonomy_block(country))
 
 
-def _retry_note(problems: list[str]) -> str:
+def retry_note(problems: list[str]) -> str:
+    """Text a real provider appends to the listing on a retry."""
     return (
         "\n\nYour previous answer failed validation against the taxonomy:\n"
         + "\n".join(f"- {p}" for p in problems)
@@ -99,15 +87,16 @@ def _retry_note(problems: list[str]) -> str:
     )
 
 
-def parse_text(text: str, *, country: str) -> ParsedItem:
-    response = _client().messages.parse(
-        model=MODEL,
-        max_tokens=4096,
-        system=SYSTEM_PROMPT.format(taxonomy_block=_taxonomy_block(country)),
-        messages=[{"role": "user", "content": text}],
-        output_format=ParsedItem,
+def parse_text(
+    text: str,
+    *,
+    country: str,
+    llm: LLMClient | None = None,
+    problems: list[str] | None = None,
+) -> ParsedItem:
+    return (llm or get_llm()).extract(
+        text, country=country, system_prompt=system_prompt(country), problems=problems or []
     )
-    return response.parsed_output
 
 
 def clean_parsed(parsed: ParsedItem, *, country: str) -> ParsedItem:
@@ -117,13 +106,22 @@ def clean_parsed(parsed: ParsedItem, *, country: str) -> ParsedItem:
     return parsed.model_copy(update={"attributes": attributes})
 
 
-def parse_text_validated(text: str, *, country: str, retries: int = 1) -> ParseResult:
-    """Parse, clean, validate, and retry with the problems fed back."""
-    parsed = clean_parsed(parse_text(text, country=country), country=country)
+def parse_text_validated(
+    text: str, *, country: str, retries: int = 1, llm: LLMClient | None = None
+) -> ParseResult:
+    """Extract, clean, validate, and retry with the problems fed back.
+
+    The dummy is deterministic, so it gets no retry: asking again would give
+    the same answer.
+    """
+    llm = llm or get_llm()
+    if isinstance(llm, DummyLLM):
+        retries = 0
+    parsed = clean_parsed(parse_text(text, country=country, llm=llm), country=country)
     problems = validate_against_taxonomy(parsed, country=country)
     attempts = 1
     while problems and attempts <= retries:
-        retry = parse_text(text + _retry_note(problems), country=country)
+        retry = parse_text(text, country=country, llm=llm, problems=problems)
         parsed = clean_parsed(retry, country=country)
         problems = validate_against_taxonomy(parsed, country=country)
         attempts += 1
@@ -224,10 +222,13 @@ def to_item_spec(
 
 
 __all__ = [
+    "LLMClient",
     "ParseResult",
     "ParsedItem",
     "category_keys",
     "clean_parsed",
+    "retry_note",
+    "system_prompt",
     "parse_text",
     "parse_text_validated",
     "to_item_spec",

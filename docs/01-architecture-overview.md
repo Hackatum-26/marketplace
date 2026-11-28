@@ -42,7 +42,7 @@ flowchart LR
     end
 
     db[("Supabase<br/>Postgres + PostGIS + RLS")]
-    llm["Anthropic API<br/>(Claude)"]
+    llm["LLMClient (intake/llm.py)<br/>DummyLLM today —<br/>AI provider not chosen"]
 
     outbox -- "POST /v1/requirements:batch" --> routers
     plan -- "GET /v1/taxonomy, /v1/regions" --> routers
@@ -56,7 +56,7 @@ flowchart LR
     parser --> store
     match --> store
     parser --> norm
-    parser -- "HTTPS, API key in .env" --> llm
+    parser -- "listing text only<br/>(photos never sent)" --> llm
     store --> tax
     store --> reg
     charity -. "renders match.reason.*" .-> i18n

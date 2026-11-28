@@ -32,7 +32,8 @@ api/app/
   repository.py    Protocol + Mock/Supabase implementations
   contract_store.py  loads taxonomy + region config
   normalise.py     unit + currency conversion into SI/minor units
-  intake/parser.py   text/photo -> ItemSpec (B2)
+  intake/parser.py   listing text -> ItemSpec (B2); photos attached, not parsed
+  intake/llm.py      AI provider boundary — dummy until a provider is chosen
   matching/scoring.py  hard constraints + weighted score (B2)
   routers/         one module per contract endpoint
 supabase/migrations/  schema, RLS policies, PostGIS indexes
@@ -42,7 +43,7 @@ supabase/migrations/  schema, RLS policies, PostGIS indexes
 
 - **B1 — web, data, API**: Supabase schema, auth, row-level security, REST
   API, dealer + charity web pages, seed data.
-- **B2 — intake + matching**: taxonomy, intake parser (text/photo → ItemSpec),
+- **B2 — intake + matching**: taxonomy, intake parser (text → ItemSpec),
   normaliser, matching engine, fixtures + unit tests.
 
 ## Scaling rules (apply everywhere)
@@ -107,7 +108,10 @@ Team A. Team A builds against mocks/fixtures until integration at **03:00**.
 ### B2 — intake + matching
 
 1. Taxonomy JSON (versioned, per-country attributes) in `contract/` folder
-2. Intake parser: text/photo in, `ItemSpec` out, validated against taxonomy
+2. Intake parser: listing text in, `ItemSpec` out, validated against taxonomy.
+   An LLM parses the text only; photos are just photos, attached to the
+   listing (`photo_urls`) and never analysed. **No AI provider is chosen yet**:
+   the parser runs on a deterministic dummy behind `LLMClient`
 3. Normaliser: unit + currency conversion, attribute cleanup, embeddings
 4. Matcher v1: hard constraints, score (distance, price, expiry, batch),
    plain-language reasons; radius from region config

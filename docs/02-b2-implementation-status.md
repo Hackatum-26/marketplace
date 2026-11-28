@@ -2,7 +2,7 @@
 
 Status: ✅ done and tested · 🟡 partial · ⬜ not started
 
-Test run: `cd api && .venv/Scripts/python -m pytest -q` → **111 passed**, no
+Test run: `cd api && .venv/Scripts/python -m pytest -q` → **124 passed**, no
 API key or database needed. `ruff check app tests` is clean.
 
 ## 0. B2 roadmap (README) — scorecard
@@ -10,7 +10,7 @@ API key or database needed. `ruff check app tests` is clean.
 | # | README requirement | State |
 |---|---|---|
 | 1 | Taxonomy JSON, versioned, per-country attributes | ✅ |
-| 2 | Intake parser: listing text → `ItemSpec`, validated against taxonomy. **Redefined:** the LLM parses text only; photos are attached to the listing as they are, never analysed | 🟡 code and tests done; **never run against the real Claude API** (needs `ANTHROPIC_API_KEY`) |
+| 2 | Intake parser: listing text → `ItemSpec`, validated against taxonomy. **Redefined:** the LLM parses text only; photos are attached to the listing as they are, never analysed | ✅ runs end to end on the **dummy provider**; no AI provider is chosen yet, so no real model has been run |
 | 3 | Normaliser: unit + currency conversion, attribute cleanup, embeddings | ✅ (embeddings are lexical, see 3.7) |
 | 4 | Matcher v1: hard constraints, score, plain-language reasons, radius from region | ✅ (English strings in `contract/i18n/en.json`) |
 | 5 | Unit tests on fixtures (mandatory) | ✅ |
@@ -28,13 +28,14 @@ flowchart TB
         R["scoring.match_requirement<br/>rank · build_match"]
         MR["MockRepository<br/>upsert · matches · reserve · changes"]
         V["parser.validate_against_taxonomy"]
-        PV["parser.parse_*_validated<br/>clean → validate → retry"]
+        PV["parser.parse_text_validated<br/>extract → clean → validate → retry"]
+        D["intake/llm.py DummyLLM<br/>default provider"]
         I18N["contract/i18n/en.json<br/>reason strings"]
         FX["contract/fixtures/offers.json"]
     end
 
     subgraph partial["🟡 partial"]
-        LLM["Real Claude call<br/>(fake client only)"]
+        LLM["Real AI provider<br/>(not chosen)"]
     end
 
     subgraph todo["⬜ not started"]
@@ -49,7 +50,8 @@ flowchart TB
     N --> PV
     E --> V
     V --> PV
-    PV -.-> LLM
+    D --> PV
+    LLM -. "plugs in via LLMClient" .-> PV
     PV -. "would be exposed by" .-> EP
     S -. "codes rendered via" .-> I18N
 ```
@@ -163,35 +165,57 @@ Used in `validate_against_taxonomy`: an unknown category now reports
 `closest: steel.rebar, …`, which goes into the retry prompt. The web app can
 use it for search-as-you-type.
 
-**Why lexical, not semantic:** Anthropic has no embeddings API, and Voyage or a
-local model adds a dependency and a key. Trigrams handle typos, plurals and
+**Why lexical, not semantic:** no AI provider is chosen, and a semantic
+embedding service or local model would add a dependency and a key. Trigrams handle typos, plurals and
 transliteration, and are deterministic and testable. They do not handle
 synonyms that share no letters ("masonry unit" ≠ "brick") — those go in the
 synonym list. Upgrading means replacing `embed`. Synonyms stay B2-internal
 because adding a field to `taxonomy.v1.json` would change the frozen contract.
 
-### 3.8 Intake parser — `intake/parser.py` 🟡
+### 3.8 Intake parser — `intake/parser.py` + `intake/llm.py` ✅ (dummy)
 
-**Scope: text only.** The LLM is used for parsing the listing text. Photos are
+**Scope: text only.** An LLM is used for parsing the listing text. Photos are
 just photos: `to_item_spec(..., photo_urls=[...])` attaches them to the
 `ItemSpec` unchanged, and they are never sent to the model (a test checks the
-model only ever receives a string). The contract's `SpecSource.photo_parse`
+provider only ever receives a string). The contract's `SpecSource.photo_parse`
 value is left in place but unused, since removing it would change the frozen
 contract.
 
-`parse_text_validated`: call Claude with the country's taxonomy in the prompt
-→ **clean attributes** → validate → if problems, retry once with them
-(including category suggestions) → return `ParseResult(parsed, problems,
-attempts)`. `needs_review` if problems remain or confidence < 0.8.
+**Provider: not chosen.** The parser calls an `LLMClient`:
+
+```python
+class LLMClient(Protocol):
+    def extract(self, text, *, country, system_prompt, problems) -> ParsedItem: ...
+```
+
+`get_llm()` returns `DummyLLM`, so the pipeline runs with no key, network or
+vendor. Plugging in a real provider = implement `extract` (send
+`system_prompt` + text, use `problems` on a retry) and return it from
+`get_llm()`. `system_prompt(country)` and `retry_note(problems)` are ready for
+it.
+
+`DummyLLM` algorithm (deterministic):
+
+| Field | Rule |
+|---|---|
+| category | best lexical match (`suggest_categories`, similarity ≥ 0.4), else `unknown` |
+| quantity | first `<number> <unit>` whose SI unit is the category's → else first one found → else a bare number not next to "grade/class/opc/zone/fe" → converted with `to_si` |
+| attributes | enum values named in the text (`Fe500`, `OPC 53`, `zone II`) · `230x110x75` → length/width/height · one `<n> mm` if the category has one free mm attribute · `washed` / `untreated` booleans |
+| condition | salvage / used / new keywords, else surplus |
+| confidence | similarity, halved without a quantity, **capped at 0.79** so a human always confirms |
+
+The dummy gets no retry (it would return the same answer).
+
+`parse_text_validated`: extract → **clean attributes** → validate → if
+problems and the provider is not the dummy, retry once with them (including
+category suggestions) → `ParseResult(parsed, problems, attempts)`.
+`needs_review` if problems remain or confidence < 0.8.
 
 `validate_against_taxonomy`: category exists (else suggestions) → unit matches
 → no unknown attributes → required present → types and enum values.
 
-Only tested with a fake client. To run for real: put `ANTHROPIC_API_KEY` in
-`api/.env`, then from `api/`:
-`.venv/Scripts/python -c "from app.intake.parser import parse_text_validated as p; print(p('20 bags OPC 53 cement', country='IN'))"`.
-If structured output rejects the open `attributes` dictionary, switch it to a
-list of `{key, value}` pairs.
+Try it from `api/`:
+`.venv/Scripts/python -c "from app.intake.parser import parse_text_validated as p; print(p('800 kg TMT sariya 12mm Fe500', country='IN'))"`
 
 ## 4. Tests
 
@@ -201,14 +225,14 @@ list of `{key, value}` pairs.
 | `test_embeddings.py` | 16 | vectors, top suggestion for 10 phrasings, no false hits |
 | `test_matching.py` | 39 | every constraint and signal, ranking, match ids, reason codes ↔ `en.json` |
 | `test_repository.py` | 14 | fixtures, idempotency, tenancy, reserve flow, conflicts, change feed, HTTP end to end |
-| `test_parser.py` | 19 | validation, cleanup, retry with suggestions, review flag, photos attached not parsed |
+| `test_parser.py` | 32 | validation, cleanup, retry with suggestions, review flag, photos attached not parsed, dummy provider extraction |
 | `test_contract.py` (existing) | 6 | contract shape |
 
 ## 5. Still open
 
 | Item | Who | Note |
 |---|---|---|
-| Run the parser against the real API | B2 (needs key) | Only remaining B2 must-have |
+| Choose an AI provider | team | Then implement `LLMClient` for it; nothing else in B2 changes. Leftover `ANTHROPIC_API_KEY` in `config.py`, `docker-compose.yml` and the `anthropic` dependency in `pyproject.toml` are unused until then |
 | Agree price semantics | B1 + B2 + Team A | Then note it in `openapi.yaml` |
 | Intake HTTP endpoint | B1 + B2, tell Team A | New endpoint = contract change |
 | Grade substitution (`Fe550` for `Fe500`) | B2 | Needs an "ordered" flag on enum attributes (contract change) |
