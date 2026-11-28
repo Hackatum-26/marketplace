@@ -28,7 +28,7 @@ flowchart LR
     end
 
     subgraph B2["B2 — intake + matching"]
-        parser["intake/parser.py<br/>text/photo → ItemSpec"]
+        parser["intake/parser.py<br/>listing text → ItemSpec<br/>(photos attached, not parsed)"]
         norm["normalise.py<br/>units + money"]
         match["matching/scoring.py<br/>filter + rank"]
         store["contract_store.py<br/>taxonomy + region loader"]
@@ -113,8 +113,9 @@ The plug-in points, and their state:
    offers it loads from the database.
 2. **`reserve_match`** ✅ wired in `MockRepository` (404 / 409 per contract).
 3. **`upsert_requirements`** ✅ idempotent on id in `MockRepository`.
-4. **Intake** (`parse_text_validated` / `parse_photo_validated`) ⬜ has no
-   endpoint yet. B1's "new listing" page would call it, and adding one needs
+4. **Intake** (`parse_text_validated`) ⬜ has no endpoint yet. Only the
+   listing text goes to the LLM; photos are stored as `photo_urls` and never
+   analysed. B1's "new listing" page would call it, and adding one needs
    Team A told (contract change). `suggest_categories` can back a
    search-as-you-type box on the same page.
 5. **Taxonomy and regions** ✅ served through `contract_store`.

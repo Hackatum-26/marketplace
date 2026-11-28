@@ -1,4 +1,7 @@
-"""Intake parser — B2 owns this. Text or photo in, ItemSpec out.
+"""Intake parser — B2 owns this. Listing text in, ItemSpec out.
+
+Only the text is parsed. Photos are not analysed: they are attached to the
+listing as they are (`ItemSpec.photo_urls`, see `to_item_spec`).
 
 Uses structured outputs (`client.messages.parse`) so the model returns a
 validated ParsedItem rather than JSON we have to repair. The LLM never sees
@@ -10,9 +13,6 @@ decides. A parse that still has problems is returned with its problem list
 so the UI can ask the dealer to correct it, rather than being stored.
 """
 
-import base64
-from collections.abc import Callable
-from pathlib import Path
 from uuid import uuid4
 
 import anthropic
@@ -41,8 +41,7 @@ category. Never return the unit the user wrote if it differs.
 - Put only taxonomy-listed attributes in `attributes`, using their exact keys. \
 For enum attributes use one of the listed values exactly.
 - `confidence` reflects how sure you are of category and quantity together.
-- Do not invent dimensions, grades, or standards that are not stated or \
-clearly visible.
+- Do not invent dimensions, grades, or standards that the text does not state.
 
 Available categories for this country:
 {taxonomy_block}
@@ -92,26 +91,6 @@ def _client() -> anthropic.Anthropic:
     return anthropic.Anthropic(api_key=get_settings().anthropic_api_key)
 
 
-def _call(content, *, country: str) -> ParsedItem:
-    response = _client().messages.parse(
-        model=MODEL,
-        max_tokens=4096,
-        system=SYSTEM_PROMPT.format(taxonomy_block=_taxonomy_block(country)),
-        messages=[{"role": "user", "content": content}],
-        output_format=ParsedItem,
-    )
-    return response.parsed_output
-
-
-def _photo_content(image_path: Path, hint: str | None) -> list[dict]:
-    media_type = f"image/{image_path.suffix.lstrip('.').lower().replace('jpg', 'jpeg')}"
-    data = base64.standard_b64encode(image_path.read_bytes()).decode()
-    return [
-        {"type": "image", "source": {"type": "base64", "media_type": media_type, "data": data}},
-        {"type": "text", "text": hint or "Identify this material and estimate the quantity."},
-    ]
-
-
 def _retry_note(problems: list[str]) -> str:
     return (
         "\n\nYour previous answer failed validation against the taxonomy:\n"
@@ -121,11 +100,14 @@ def _retry_note(problems: list[str]) -> str:
 
 
 def parse_text(text: str, *, country: str) -> ParsedItem:
-    return _call(text, country=country)
-
-
-def parse_photo(image_path: Path, *, country: str, hint: str | None = None) -> ParsedItem:
-    return _call(_photo_content(image_path, hint), country=country)
+    response = _client().messages.parse(
+        model=MODEL,
+        max_tokens=4096,
+        system=SYSTEM_PROMPT.format(taxonomy_block=_taxonomy_block(country)),
+        messages=[{"role": "user", "content": text}],
+        output_format=ParsedItem,
+    )
+    return response.parsed_output
 
 
 def clean_parsed(parsed: ParsedItem, *, country: str) -> ParsedItem:
@@ -135,47 +117,17 @@ def clean_parsed(parsed: ParsedItem, *, country: str) -> ParsedItem:
     return parsed.model_copy(update={"attributes": attributes})
 
 
-def _validated(
-    call: Callable[[list[str]], ParsedItem], *, country: str, retries: int
-) -> ParseResult:
-    """call(problems) → parse; clean → validate → retry with problems fed back."""
-    parsed = clean_parsed(call([]), country=country)
+def parse_text_validated(text: str, *, country: str, retries: int = 1) -> ParseResult:
+    """Parse, clean, validate, and retry with the problems fed back."""
+    parsed = clean_parsed(parse_text(text, country=country), country=country)
     problems = validate_against_taxonomy(parsed, country=country)
     attempts = 1
     while problems and attempts <= retries:
-        parsed = clean_parsed(call(problems), country=country)
+        retry = parse_text(text + _retry_note(problems), country=country)
+        parsed = clean_parsed(retry, country=country)
         problems = validate_against_taxonomy(parsed, country=country)
         attempts += 1
     return ParseResult(parsed=parsed, problems=problems, attempts=attempts)
-
-
-def parse_text_validated(text: str, *, country: str, retries: int = 1) -> ParseResult:
-    """Parse, clean, validate, and retry with the problems fed back."""
-
-    def call(problems: list[str]) -> ParsedItem:
-        return parse_text(text + (_retry_note(problems) if problems else ""), country=country)
-
-    return _validated(call, country=country, retries=retries)
-
-
-def parse_photo_validated(
-    image_path: Path, *, country: str, hint: str | None = None, retries: int = 1
-) -> ParseResult:
-    """Photo variant. Photo quantities are estimates, so confidence is capped
-    below REVIEW_CONFIDENCE: a human always confirms a photo listing."""
-    content = _photo_content(image_path, hint)
-
-    def call(problems: list[str]) -> ParsedItem:
-        if not problems:
-            return _call(content, country=country)
-        note = {"type": "text", "text": content[-1]["text"] + _retry_note(problems)}
-        return _call(content[:-1] + [note], country=country)
-
-    result = _validated(call, country=country, retries=retries)
-    capped = result.parsed.model_copy(
-        update={"confidence": min(result.parsed.confidence, REVIEW_CONFIDENCE - 0.01)}
-    )
-    return result.model_copy(update={"parsed": capped})
 
 
 # --------------------------------------------------------------------------
@@ -246,7 +198,15 @@ def validate_against_taxonomy(parsed: ParsedItem, *, country: str) -> list[str]:
     return problems
 
 
-def to_item_spec(parsed: ParsedItem, *, country: str, source: SpecSource) -> ItemSpec:
+def to_item_spec(
+    parsed: ParsedItem,
+    *,
+    country: str,
+    source: SpecSource = SpecSource.TEXT_PARSE,
+    photo_urls: list[str] | None = None,
+) -> ItemSpec:
+    """Parsed text → contract ItemSpec. Photos are attached unchanged; they
+    are never sent to the model."""
     attributes = clean_attributes(parsed.attributes, category=parsed.category, country=country)
     return ItemSpec(
         id=uuid4(),
@@ -257,6 +217,7 @@ def to_item_spec(parsed: ParsedItem, *, country: str, source: SpecSource) -> Ite
         condition=parsed.condition,
         country_code=country.upper(),
         description=parsed.description,
+        photo_urls=list(photo_urls or []),
         source=source,
         confidence=parsed.confidence,
     )
@@ -267,8 +228,6 @@ __all__ = [
     "ParsedItem",
     "category_keys",
     "clean_parsed",
-    "parse_photo",
-    "parse_photo_validated",
     "parse_text",
     "parse_text_validated",
     "to_item_spec",

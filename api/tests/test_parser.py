@@ -181,3 +181,23 @@ def test_retry_prompt_carries_suggestions(fake):
     result = parse_text_validated("sariya 12mm", country="IN")
     assert result.attempts == 2
     assert "closest: steel.rebar" in client.calls[1]["messages"][0]["content"]
+
+
+# --------------------------------------------------------------------------
+# Photos are attached, never parsed
+# --------------------------------------------------------------------------
+
+
+def test_photos_are_attached_unchanged():
+    urls = ["https://cdn.example/a.jpg", "https://cdn.example/b.jpg"]
+    spec = to_item_spec(_item(), country="IN", photo_urls=urls)
+    assert spec.photo_urls == urls
+    assert spec.source == "text_parse"
+    assert to_item_spec(_item(), country="IN").photo_urls == []
+
+
+def test_model_only_ever_receives_text(fake):
+    client = fake(_item(category="cement"), _item())
+    parse_text_validated("10 bags OPC 53", country="IN")
+    for call in client.calls:
+        assert isinstance(call["messages"][0]["content"], str)

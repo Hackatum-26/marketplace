@@ -2,7 +2,7 @@
 
 Status: ✅ done and tested · 🟡 partial · ⬜ not started
 
-Test run: `cd api && .venv/Scripts/python -m pytest -q` → **109 passed**, no
+Test run: `cd api && .venv/Scripts/python -m pytest -q` → **111 passed**, no
 API key or database needed. `ruff check app tests` is clean.
 
 ## 0. B2 roadmap (README) — scorecard
@@ -10,7 +10,7 @@ API key or database needed. `ruff check app tests` is clean.
 | # | README requirement | State |
 |---|---|---|
 | 1 | Taxonomy JSON, versioned, per-country attributes | ✅ |
-| 2 | Intake parser: text/photo → `ItemSpec`, validated against taxonomy | 🟡 code and tests done; **never run against the real Claude API** (needs `ANTHROPIC_API_KEY`) |
+| 2 | Intake parser: listing text → `ItemSpec`, validated against taxonomy. **Redefined:** the LLM parses text only; photos are attached to the listing as they are, never analysed | 🟡 code and tests done; **never run against the real Claude API** (needs `ANTHROPIC_API_KEY`) |
 | 3 | Normaliser: unit + currency conversion, attribute cleanup, embeddings | ✅ (embeddings are lexical, see 3.7) |
 | 4 | Matcher v1: hard constraints, score, plain-language reasons, radius from region | ✅ (English strings in `contract/i18n/en.json`) |
 | 5 | Unit tests on fixtures (mandatory) | ✅ |
@@ -172,11 +172,17 @@ because adding a field to `taxonomy.v1.json` would change the frozen contract.
 
 ### 3.8 Intake parser — `intake/parser.py` 🟡
 
-`parse_text_validated` / `parse_photo_validated`: call Claude with the
-country's taxonomy in the prompt → **clean attributes** → validate → if
-problems, retry once with them (including category suggestions) → return
-`ParseResult(parsed, problems, attempts)`. `needs_review` if problems remain
-or confidence < 0.8; photo confidence is always capped below 0.8.
+**Scope: text only.** The LLM is used for parsing the listing text. Photos are
+just photos: `to_item_spec(..., photo_urls=[...])` attaches them to the
+`ItemSpec` unchanged, and they are never sent to the model (a test checks the
+model only ever receives a string). The contract's `SpecSource.photo_parse`
+value is left in place but unused, since removing it would change the frozen
+contract.
+
+`parse_text_validated`: call Claude with the country's taxonomy in the prompt
+→ **clean attributes** → validate → if problems, retry once with them
+(including category suggestions) → return `ParseResult(parsed, problems,
+attempts)`. `needs_review` if problems remain or confidence < 0.8.
 
 `validate_against_taxonomy`: category exists (else suggestions) → unit matches
 → no unknown attributes → required present → types and enum values.
@@ -195,7 +201,7 @@ list of `{key, value}` pairs.
 | `test_embeddings.py` | 16 | vectors, top suggestion for 10 phrasings, no false hits |
 | `test_matching.py` | 39 | every constraint and signal, ranking, match ids, reason codes ↔ `en.json` |
 | `test_repository.py` | 14 | fixtures, idempotency, tenancy, reserve flow, conflicts, change feed, HTTP end to end |
-| `test_parser.py` | 17 | validation, cleanup, retry with suggestions, review flag |
+| `test_parser.py` | 19 | validation, cleanup, retry with suggestions, review flag, photos attached not parsed |
 | `test_contract.py` (existing) | 6 | contract shape |
 
 ## 5. Still open
