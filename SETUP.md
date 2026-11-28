@@ -175,6 +175,21 @@ shared secret — it signs user tokens with a rotatable ES256 key instead.
 nothing to copy here. Only set `SUPABASE_JWKS_URL` /
 `SUPABASE_JWT_ISSUER` if a project is old enough to still be HS256.
 
+**Self-service sign-up (`/start`).** The browser calls Supabase's `signUp`
+with `signup_role`, `org_name` and `country_code` in user metadata. Migration
+`0004_self_signup.sql` turns that into a new org, its `org_members` row and the
+`app_metadata` claims. It always generates the org id, allows only `dealer` or
+`charity`, and only accepts a configured region. No secret key is involved. To
+switch it on:
+
+1. Apply the migration: `supabase db push --remote --yes`.
+2. Authentication → Sign In / Providers: turn on **Allow new users to sign
+   up**, and under Email turn off **Confirm email**. Otherwise `signUp` returns
+   no session and the page asks people to confirm their address first.
+
+Turning **Allow new users to sign up** off again closes sign-up. Existing
+accounts, the demo accounts and tokenless demo access keep working either way.
+
 ### 2. AI provider (B2) — not chosen yet, nothing to do
 
 B2 decision (see [docs/03-decision-log.md](docs/03-decision-log.md)): **no AI

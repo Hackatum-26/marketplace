@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Navigate, useNavigate } from "react-router";
+import { Link, Navigate, useNavigate } from "react-router";
 
 import { t } from "../i18n";
 import { useSession } from "../session";
@@ -76,6 +76,9 @@ export function LoginPage() {
           {t("session.continue_demo")}
         </button>
         <p className="hint">{t("session.demo_hint")}</p>
+        <p className="hint">
+          {t("onboarding.new_here")} <Link to="/start">{t("onboarding.create_account")}</Link>
+        </p>
       </div>
     </div>
   );

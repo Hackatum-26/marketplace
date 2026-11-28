@@ -146,7 +146,7 @@ function Reservation({ match, onConfirmed }: { match: Match; onConfirmed: () => 
   );
 }
 
-function NewListing({ me, onCreated }: { me: Me; onCreated: () => Promise<void> }) {
+export function NewListing({ me, onCreated }: { me: Me; onCreated: () => Promise<void> }) {
   const [country, setCountry] = useState(me.country_code === "IN" ? "IN" : "DE");
   const [taxonomy, setTaxonomy] = useState<Taxonomy | null>(null);
   const [currency, setCurrency] = useState("EUR");

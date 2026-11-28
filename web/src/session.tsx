@@ -2,11 +2,20 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { api, setAccessToken } from "./api";
+import { t } from "./i18n";
 import type { Me } from "./types";
 
 interface ClientConfig {
   supabase_url: string;
   supabase_publishable_key: string;
+}
+
+/** What a new org tells us at sign-up. The database turns it into the
+ * org, its membership and the token claims (migration 0004). */
+export interface SignUpProfile {
+  role: "dealer" | "charity";
+  orgName: string;
+  countryCode: string;
 }
 
 interface Session {
@@ -15,6 +24,7 @@ interface Session {
   /** Sign-in is only possible when the server reports a Supabase project. */
   canSignIn: boolean;
   signIn(email: string, password: string): Promise<void>;
+  signUp(email: string, password: string, profile: SignUpProfile): Promise<void>;
   continueAsDemo(): Promise<void>;
   signOut(): Promise<void>;
 }
@@ -76,6 +86,32 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (!supabase) throw new Error("sign-in is not configured");
         const { data, error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
+        sessionStorage.removeItem(DEMO_KEY);
+        await loadMe(data.session.access_token);
+      },
+      async signUp(email, password, profile) {
+        if (!supabase) throw new Error(t("onboarding.signup_unavailable"));
+        const { data, error } = await supabase.auth.signUp({
+          email,
+          password,
+          // User metadata is client-controlled: the database only reads these
+          // three fields, allow-lists the role and always creates a new org.
+          options: {
+            data: {
+              signup_role: profile.role,
+              org_name: profile.orgName,
+              country_code: profile.countryCode,
+            },
+          },
+        });
+        if (error) {
+          if (/signups? not allowed/i.test(error.message)) throw new Error(t("onboarding.signups_closed"));
+          if (/already registered|already exists/i.test(error.message)) throw new Error(t("onboarding.email_taken"));
+          if (/database error/i.test(error.message)) throw new Error(t("onboarding.rejected"));
+          throw error;
+        }
+        // No session means the project still requires email confirmation.
+        if (!data.session) throw new Error(t("onboarding.confirm_email"));
         sessionStorage.removeItem(DEMO_KEY);
         await loadMe(data.session.access_token);
       },

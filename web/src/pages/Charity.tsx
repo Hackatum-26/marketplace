@@ -243,7 +243,7 @@ function MatchCard({ match, rank, onReserved }: { match: Match; rank: number; on
   );
 }
 
-function NewRequirement({ me, onCreated }: { me: Me; onCreated: (id: string) => Promise<void> }) {
+export function NewRequirement({ me, onCreated }: { me: Me; onCreated: (id: string) => Promise<void> }) {
   const [country, setCountry] = useState(me.country_code === "DE" ? "DE" : "IN");
   const [taxonomy, setTaxonomy] = useState<Taxonomy | null>(null);
   const [category, setCategory] = useState("");

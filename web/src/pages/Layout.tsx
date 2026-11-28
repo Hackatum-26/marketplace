@@ -42,10 +42,3 @@ export function Layout() {
     </div>
   );
 }
-
-export function Home() {
-  const { ready, me } = useSession();
-  if (!ready) return <p className="loading">{t("common.loading")}</p>;
-  if (!me) return <Navigate to="/login" replace />;
-  return <Navigate to={me.role === "dealer" ? "/dealer" : "/charity"} replace />;
-}

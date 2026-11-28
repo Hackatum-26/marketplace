@@ -4,14 +4,17 @@ import { createBrowserRouter, RouterProvider } from "react-router";
 
 import { CharityPage } from "./pages/Charity";
 import { DealerPage } from "./pages/Dealer";
-import { Home, Layout } from "./pages/Layout";
+import { LandingPage } from "./pages/Landing";
+import { Layout } from "./pages/Layout";
 import { LoginPage } from "./pages/Login";
+import { OnboardingPage } from "./pages/Onboarding";
 import { SessionProvider } from "./session";
 import "./styles.css";
 
 const router = createBrowserRouter([
   { path: "/login", element: <LoginPage /> },
-  { path: "/", element: <Home /> },
+  { path: "/", element: <LandingPage /> },
+  { path: "/start", element: <OnboardingPage /> },
   {
     element: <Layout />,
     children: [
