@@ -21,7 +21,16 @@ from app.auth import MOCK_PRINCIPAL
 from app.config import CONTRACT_DIR
 from app.main import app
 from app.repository import MockRepository
-from app.schemas import GeoPoint, ItemSpec, MaterialRequirement, Money, Offer, Quantity, Unit
+from app.schemas import (
+    GeoPoint,
+    ItemSpec,
+    MaterialRequirement,
+    Money,
+    Offer,
+    Quantity,
+    RequirementStatus,
+    Unit,
+)
 
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "")
 
@@ -493,7 +502,7 @@ def test_open_requirements_spans_orgs_and_skips_closed(repo):
     mine, theirs = _cement_requirement(), _cement_requirement(org_id=other_org)
     repo.upsert_requirements([mine], org_id=ORG)
     repo.upsert_requirements([theirs], org_id=str(theirs.org_id))
-    done = _cement_requirement().model_copy(update={"status": "fulfilled"})
+    done = _cement_requirement().model_copy(update={"status": RequirementStatus.FULFILLED})
     repo.upsert_requirements([done], org_id=ORG)
     found = {r.id for r in repo.open_requirements(country_code="IN")}
     assert {mine.id, theirs.id} <= found
