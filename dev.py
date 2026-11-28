@@ -1,12 +1,11 @@
-"""Local dev server: the API plus the public/ page, reloading on every change.
-
-On Vercel the CDN serves public/; locally nothing does, so this mounts it after
-the API routes. Production never imports this file.
+"""Local API server with auto-reload, serving the same app Vercel runs.
 
     backend/.venv/Scripts/python dev.py         # in-memory mock data
     backend/.venv/Scripts/python dev.py --db    # local Supabase (`supabase db start`)
 
-Then open http://127.0.0.1:8000 (set PORT to use another port).
+For the UI with hot reload, also run `npm run dev` in web/ and open
+http://127.0.0.1:5173 — Vite forwards /v1 here. http://127.0.0.1:8000 serves
+the last `npm run build`. Set PORT to use another port.
 """
 
 import os
@@ -25,16 +24,10 @@ if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8000"))
     print(f"data backend: {os.environ.get('DATA_BACKEND', 'mock')} -> http://127.0.0.1:{port}")
     uvicorn.run(
-        "dev:app",
+        "main:app",
         host="127.0.0.1",
         port=port,
         reload=True,
         reload_dirs=["backend/app", "contract"],
         reload_includes=["*.py", "*.json"],
     )
-else:
-    from fastapi.staticfiles import StaticFiles
-
-    from main import ROOT, app
-
-    app.mount("/", StaticFiles(directory=ROOT / "public", html=True), name="public")

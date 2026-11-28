@@ -1,0 +1,91 @@
+{
+  "app.name": "Doel Exchange",
+  "app.tagline": "Surplus building material, matched to the people who need it",
+
+  "common.loading": "Loading…",
+  "common.cancel": "Cancel",
+  "common.or": "or",
+
+  "nav.charity": "Requirements",
+  "nav.dealer": "My listings",
+
+  "role.charity": "Charity",
+  "role.dealer": "Dealer",
+  "role.admin": "Admin",
+
+  "session.email": "Email",
+  "session.password": "Password",
+  "session.sign_in": "Sign in",
+  "session.sign_out": "Sign out",
+  "session.sign_in_unavailable": "Sign-in isn't configured on this server yet.",
+  "session.continue_demo": "Continue as demo charity",
+  "session.demo_hint": "No account needed. You act as the shared demo charity, the same one Team A's app uses.",
+  "session.demo": "Demo",
+
+  "status.open": "Open",
+  "status.partially_matched": "Partly covered",
+  "status.fulfilled": "Covered",
+  "status.cancelled": "Cancelled",
+  "status.proposed": "Proposed",
+  "status.reserved": "Reserved",
+  "status.confirmed": "Confirmed",
+  "status.declined": "Declined",
+  "status.expired": "Expired",
+
+  "charity.requirements": "Requirements",
+  "charity.add_requirement": "Add requirement",
+  "charity.create_requirement": "Find matches",
+  "charity.no_requirements": "No requirements yet. Add one, or plan a house in the Doel Site app.",
+  "charity.pick_requirement": "Pick a requirement to see matching offers.",
+  "charity.needs": "{covered} of {needed} covered",
+  "charity.needed_by": "needed by {date}",
+  "charity.fully_covered": "Fully covered. Nothing more to reserve.",
+  "charity.no_matches": "No offers match this requirement within the region's radius yet.",
+
+  "match.score": "How well this offer fits: distance, price, expiry and quantity",
+  "match.score_value": "{score}% match",
+  "match.available": "{quantity} listed",
+  "match.quantity": "Quantity to reserve",
+  "match.reserve": "Reserve",
+
+  "offer.donation": "Donation",
+
+  "dealer.coming_soon": "Listing management is coming next.",
+
+  "form.country": "Country",
+  "form.location": "Site",
+  "form.category": "Material",
+  "form.quantity": "Quantity",
+  "form.needed_by": "Needed by",
+
+  "country.DE": "Germany",
+  "country.IN": "India",
+
+  "place.munich": "Munich",
+  "place.nuremberg": "Nuremberg",
+  "place.mumbai_colaba": "Mumbai (Colaba)",
+  "place.mumbai_bandra": "Mumbai (Bandra)",
+
+  "taxonomy.brick.clay.solid": "Clay brick, solid",
+  "taxonomy.cement.opc": "Cement (OPC)",
+  "taxonomy.steel.rebar": "Steel rebar",
+  "taxonomy.aggregate.sand": "Sand",
+  "taxonomy.timber.plank": "Timber plank",
+  "taxonomy.roofing.sheet.metal": "Metal roofing sheet",
+  "taxonomy.tile.floor.ceramic": "Ceramic floor tile",
+  "taxonomy.block.concrete.hollow": "Hollow concrete block",
+
+  "match.reason.within_radius": "{distance_km} km away",
+  "match.reason.price_under_budget": "Under budget",
+  "match.reason.expires_soon": "Available until {date}",
+  "match.reason.exact_category": "Exact category match",
+  "match.reason.donation": "Free, donated by the dealer",
+  "match.reason.price": "Priced listing (no budget set to compare against)",
+  "match.reason.covers_requirement": "Covers {percent}% of what you still need",
+
+  "error.org_mismatch": "This requirement belongs to a different organisation",
+  "error.id_conflict": "This requirement id is already in use",
+
+  "template.de.1room.25m2": "Single room, 25 m²",
+  "template.in.1room.25m2": "Single room, 25 m²"
+}

@@ -52,7 +52,7 @@ NUMERIC_TOLERANCE = 0.02
 NEUTRAL = 0.5
 
 # Every reason code the matcher can emit, with the params it carries. The apps
-# render `match.reason.<code>` from public/i18n/en.json; a test keeps the
+# render `match.reason.<code>` from web/src/i18n/en.json; a test keeps the
 # three (this table, the emitted reasons, the strings) in sync.
 REASON_PARAMS: dict[str, frozenset[str]] = {
     "within_radius": frozenset({"distance_km"}),

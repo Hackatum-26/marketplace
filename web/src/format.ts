@@ -1,0 +1,39 @@
+import { t } from "./i18n";
+import type { MatchReason, Money, Quantity, Unit } from "./types";
+
+const UNIT_LABEL: Record<Unit, string> = { m2: "m²", m3: "m³", kg: "kg", m: "m", pcs: "pcs", l: "l" };
+
+export function quantity(q: Quantity | null | undefined): string {
+  if (!q) return "—";
+  const n = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(q.value);
+  return `${n} ${UNIT_LABEL[q.unit]}`;
+}
+
+/** Money is stored in minor units; formatting is the display layer's job. */
+export function money(m: Money | null | undefined): string {
+  if (!m) return t("offer.donation");
+  return new Intl.NumberFormat(undefined, { style: "currency", currency: m.currency }).format(
+    m.amount_minor / 100,
+  );
+}
+
+export function distance(meters: number | null | undefined): string {
+  if (meters == null) return "—";
+  return meters < 1000 ? `${meters} m` : `${(meters / 1000).toFixed(1)} km`;
+}
+
+export function date(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString(undefined, { dateStyle: "medium" });
+}
+
+export function reason(r: MatchReason): string {
+  const params = { ...r.params };
+  if (typeof params.date === "string") params.date = date(params.date);
+  return t(`match.reason.${r.code}`, params);
+}
+
+export function newId(): string {
+  return crypto.randomUUID();
+}
