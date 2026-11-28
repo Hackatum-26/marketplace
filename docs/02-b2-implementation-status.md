@@ -306,6 +306,7 @@ reason `planned_share`), `quantity_covered`, `quantity_outstanding`,
 | Fixture dates | B2 | Offers expire Dec 2026 – Feb 2027; tests pin the clock, the live mock does not |
 | Weights untuned | B2 | 0.30 / 0.25 / 0.18 / 0.15 / 0.12 are reasoned, not fitted to data |
 | Static fuel prices and delivery rates | B2 | `contract/delivery/*.json`; a live diesel source (e.g. Tankerkönig for DE) only has to replace `price_minor_per_litre` |
-| `/v1/matches` (v1) still lists full quantities | B2 + B1 | The fair split is in `/plan`; the web app should show the plan |
+| `/v1/matches` (v1) still lists full quantities | B2 | The web charity page now shows `/plan` by default (v1 list behind "Show all"); Team A's app still uses v1 |
+| `/plan` re-proposes a pair already reserved | B2 | After a partial reservation the plan returns that requirement × offer again as `proposed`, but the match id is per pair, so reserving it is a 409. The web hides those entries and counts their share as missing; the allocator should skip them or the reservation should top up |
 | Matching scale | B1 + B2 | The database loads all offers of a country per request; push the hard filters into SQL (PostGIS `ST_DWithin`) when listings grow |
 | Translations other than English | later | Per the README, all locales are filled in one pass at the end |

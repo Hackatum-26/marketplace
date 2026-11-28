@@ -37,7 +37,13 @@ export function date(iso: string | null | undefined): string {
 export function reason(r: MatchReason): string {
   const params = { ...r.params };
   if (typeof params.date === "string") params.date = date(params.date);
-  return t(`match.reason.${r.code}`, params);
+  let code = r.code;
+  // "split with 0 other requests" reads wrong; pick the variant that fits.
+  if (code === "planned_share") {
+    if (params.shared_with === 0) code = "planned_share_alone";
+    else if (params.shared_with === 1) code = "planned_share_one";
+  }
+  return t(`match.reason.${code}`, params);
 }
 
 export function newId(): string {

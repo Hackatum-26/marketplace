@@ -5,7 +5,7 @@ import { date, distance, lotPrice, money, newId, quantity, reason } from "../for
 import { t } from "../i18n";
 import { useSession } from "../session";
 import { PLACES, StatusBadge } from "../shared";
-import type { BatchItemResult, Match, MaterialRequirement, Me, Taxonomy, Unit } from "../types";
+import type { BatchItemResult, Match, MaterialRequirement, Me, Plan, Taxonomy, Unit } from "../types";
 
 
 export function CharityPage() {
@@ -93,29 +93,73 @@ function Matches({
   requirement: MaterialRequirement;
   onReserved: () => Promise<void>;
 }) {
+  // The plan (matcher v2) is the default view; "all" is the v1 ranked list.
+  const [view, setView] = useState<"plan" | "all">("plan");
+  const [plan, setPlan] = useState<Plan | null>(null);
   const [matches, setMatches] = useState<Match[] | null>(null);
   const [reserved, setReserved] = useState<Match[]>([]);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => setView("plan"), [requirement.id]);
 
   const load = useCallback(async () => {
     setMatches(null);
+    setPlan(null);
     try {
       const [proposals, reservations] = await Promise.all([
-        api<{ matches: Match[] }>(`/v1/requirements/${requirement.id}/matches`),
+        view === "plan"
+          ? api<Plan>(`/v1/requirements/${requirement.id}/plan`)
+          : api<{ matches: Match[] }>(`/v1/requirements/${requirement.id}/matches`).then((b) => ({
+              ...b,
+              plan: null,
+            })),
         api<{ matches: Match[] }>(`/v1/requirements/${requirement.id}/reservations`),
       ]);
+      setPlan("plan" in proposals ? null : proposals);
       setMatches(proposals.matches);
       setReserved(reservations.matches);
       setError(null);
     } catch (err) {
       setError(err instanceof ApiError ? err.detail : String(err));
     }
-  }, [requirement.id]);
+  }, [requirement.id, view]);
 
   // Reload when the requirement changes, including its fulfilment after a reservation.
   useEffect(() => {
     void load();
   }, [load, requirement.quantity_fulfilled?.value]);
+
+  // A requirement reserves from an offer once (the match id is per pair), so
+  // the plan can't top up an offer already reserved here: leave those out and
+  // count their planned share as still missing.
+  const reservedIds = new Set(reserved.map((m) => m.id));
+  const shown = matches?.filter((m) => m.status === "proposed" && !reservedIds.has(m.id)) ?? null;
+  const unit = requirement.quantity_required.unit;
+  const planCovered = shown?.reduce((sum, m) => sum + m.quantity_matched.value, 0) ?? 0;
+  const planNeeded = plan ? plan.quantity_covered.value + plan.quantity_outstanding.value : 0;
+  const planShort = Math.max(0, planNeeded - planCovered);
+  const shared = shown?.some((m) =>
+    m.reasons.some((r) => r.code === "planned_share" && Number(r.params.shared_with) > 0),
+  );
+
+  async function reserveAll() {
+    if (!shown) return;
+    setBusy(true);
+    setError(null);
+    try {
+      // One at a time: each reservation changes what the next may take.
+      for (const m of shown) {
+        await api(`/v1/matches/${m.id}/reserve`, { method: "POST", body: { quantity: m.quantity_matched } });
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.detail : String(err));
+    } finally {
+      setBusy(false);
+      await onReserved();
+      await load();
+    }
+  }
 
   return (
     <>
@@ -153,16 +197,64 @@ function Matches({
         </div>
       )}
 
+      {view === "plan" && plan && shown && shown.length > 0 && (
+        <div className="plan-summary">
+          <h3>{t("charity.plan_heading")}</h3>
+          <p>
+            {shown.length === 1
+              ? t("charity.plan_covers_one", {
+                  covered: quantity({ value: planCovered, unit }),
+                  needed: quantity({ value: planNeeded, unit }),
+                })
+              : t("charity.plan_covers", {
+                  count: shown.length,
+                  covered: quantity({ value: planCovered, unit }),
+                  needed: quantity({ value: planNeeded, unit }),
+                })}
+          </p>
+          {planShort > 1e-6 && (
+            <p className="plan-short">
+              {t("charity.plan_short", { outstanding: quantity({ value: planShort, unit }) })}
+            </p>
+          )}
+          {shared && <p className="hint">{t("charity.plan_fair")}</p>}
+          <div className="plan-actions">
+            <button className="primary" onClick={reserveAll} disabled={busy}>
+              {t("charity.reserve_plan")}
+            </button>
+            <button className="secondary" onClick={() => setView("all")} disabled={busy}>
+              {t("charity.show_all")}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {view === "all" && (
+        <div className="panel-head plan-actions">
+          <h3>{t("charity.all_heading")}</h3>
+          <button className="secondary" onClick={() => setView("plan")}>
+            {t("charity.show_plan")}
+          </button>
+        </div>
+      )}
+
       {error && <p className="err">{error}</p>}
-      {matches === null && !error && <p className="muted">{t("common.loading")}</p>}
-      {matches?.length === 0 && (
-        <p className="muted">
-          {requirement.status === "fulfilled" ? t("charity.fully_covered") : t("charity.no_matches")}
-        </p>
+      {shown === null && !error && <p className="muted">{t("common.loading")}</p>}
+      {shown?.length === 0 && (
+        <>
+          <p className="muted">
+            {requirement.status === "fulfilled" ? t("charity.fully_covered") : t("charity.no_matches")}
+          </p>
+          {view === "plan" && requirement.status !== "fulfilled" && (
+            <button className="secondary" onClick={() => setView("all")}>
+              {t("charity.show_all")}
+            </button>
+          )}
+        </>
       )}
 
       <div className="cards">
-        {matches?.map((m, i) => (
+        {shown?.map((m, i) => (
           <MatchCard
             key={m.id}
             match={m}

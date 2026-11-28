@@ -92,6 +92,18 @@ export interface Match {
   created_at?: string | null;
 }
 
+/** GET /v1/requirements/{id}/plan — matcher v2 (web addition, not Team A
+ * contract). Offers split fairly across every open requirement in the
+ * country, combined until this one's need is covered. quantity_matched on
+ * each match is the planned share; each is reservable as usual. */
+export interface Plan {
+  requirement_id: string;
+  matches: Match[];
+  quantity_covered: Quantity;
+  quantity_outstanding: Quantity;
+  complete: boolean;
+}
+
 export interface Me {
   org_id: string;
   role: "charity" | "dealer" | "admin";

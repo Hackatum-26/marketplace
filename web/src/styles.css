@@ -368,6 +368,30 @@ label.checkbox input {
   align-self: center;
 }
 
+.plan-summary {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  display: grid;
+  gap: 8px;
+}
+.plan-summary h3 {
+  margin: 0;
+}
+.plan-summary p {
+  margin: 0;
+}
+.plan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.plan-short {
+  color: var(--wip-fg);
+}
+
 .reserved {
   margin: 12px 0 4px;
   padding: 12px;
