@@ -263,7 +263,9 @@ Weights now: distance 0.30 · price 0.25 · expiry 0.18 · delivery 0.15 · batc
 Offer → the open requirements it could serve. Same constraints and signals,
 same match ids as the forward direction, ranked by score, then priority, then
 earliest `needed_by`; skips the dealer's own org. Endpoint for dealers:
-`GET /v1/offers/{id}/matches`.
+`GET /v1/offers/{id}/matches`. The web dealer page shows it under each
+active listing (how much each request could take, distance, pickup estimate,
+fit), never the other org's requirement itself.
 
 ### 3.12 Matcher v2 — `matching/allocation.py` ✅ (decision D15)
 

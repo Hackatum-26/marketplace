@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { api } from "../api";
-import { date, lotPrice, money, newId, quantity } from "../format";
+import { date, distance, lotPrice, money, newId, quantity, reason } from "../format";
 import { t } from "../i18n";
 import { useSession } from "../session";
 import { COUNTRIES, PLACES, StatusBadge, errorText } from "../shared";
@@ -19,6 +19,7 @@ export function DealerPage() {
   const { me } = useSession();
   const [offers, setOffers] = useState<Offer[] | null>(null);
   const [reservations, setReservations] = useState<Match[] | null>(null);
+  const [demand, setDemand] = useState<Record<string, Match[] | null>>({});
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -30,6 +31,17 @@ export function DealerPage() {
       ]);
       setOffers(mine.offers);
       setReservations(reserved.matches);
+      // Who could use each active listing (reverse matching). One request per
+      // listing; a failure only hides that listing's demand.
+      const active = mine.offers.filter((o) => o.status === "active");
+      const found = await Promise.all(
+        active.map((o) =>
+          api<{ matches: Match[] }>(`/v1/offers/${o.id}/matches`)
+            .then((b) => [o.id, b.matches] as const)
+            .catch(() => [o.id, null] as const),
+        ),
+      );
+      setDemand(Object.fromEntries(found));
       setError(null);
     } catch (err) {
       setError(errorText(err));
@@ -82,6 +94,7 @@ export function DealerPage() {
                 {o.available_until ? ` · ${t("dealer.until", { date: date(o.available_until) })}` : ""}
               </span>
               <StatusBadge status={o.status} />
+              {o.status === "active" && <Demand offer={o} matches={demand[o.id]} />}
             </li>
           ))}
         </ul>
@@ -101,6 +114,49 @@ export function DealerPage() {
           ))}
         </div>
       </section>
+    </div>
+  );
+}
+
+/** Open requirements this listing could serve, best fit first. Other orgs'
+ * requirements are never sent, only how much each could take and how far
+ * away it is; the reason strings are worded for charities, so facts only. */
+function Demand({ offer, matches }: { offer: Offer; matches: Match[] | null | undefined }) {
+  const [open, setOpen] = useState(false);
+  if (matches === undefined) return null;
+  if (matches === null) return <p className="demand hint">{t("dealer.demand_unavailable")}</p>;
+  if (matches.length === 0) return <p className="demand hint">{t("dealer.demand_none")}</p>;
+
+  // Requests can add up to more than the listing; say how much of *this*
+  // listing would go, so the headline never overstates it.
+  const wanted = matches.reduce((sum, m) => sum + m.quantity_matched.value, 0);
+  const left = offer.quantity_available.value - (offer.quantity_reserved?.value ?? 0);
+  const total = Math.min(wanted, left);
+  const unit = matches[0].quantity_matched.unit;
+  return (
+    <div className="demand">
+      <button className="link" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        {t(matches.length === 1 ? "dealer.demand_one" : "dealer.demand_many", {
+          n: matches.length,
+          quantity: quantity({ value: total, unit }),
+        })}
+      </button>
+      {open && (
+        <ol className="demand-list">
+          {matches.map((m) => {
+            const pickup = m.reasons.find((r) => r.code === "delivery_estimate");
+            return (
+              <li key={m.id}>
+                <span>{t("dealer.demand_takes", { quantity: quantity(m.quantity_matched) })}</span>
+                <span>{distance(m.distance_m)}</span>
+                {pickup && <span>{reason(pickup)}</span>}
+                <span className="score">{t("match.score_value", { score: Math.round(m.score * 100) })}</span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      {open && <p className="hint">{t("dealer.demand_hint", { listed: quantity(offer.quantity_available) })}</p>}
     </div>
   );
 }
