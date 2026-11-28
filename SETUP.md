@@ -27,16 +27,12 @@ body isn't filled in.
 
 ## Tooling gaps on this machine
 
-Python 3.15, `uv`, and Docker are installed. These are **missing** and someone
-has to install them:
+Python 3.15, `uv`, Docker, and Node are installed. Still **missing**:
 
 | Tool | Needed for | Install |
 | ---- | ---------- | ------- |
-| Node.js ≥20 | the whole web app (B1) | nodejs.org, or `winget install OpenJS.NodeJS.LTS` |
-| Supabase CLI | local DB, migrations, type gen | `npm i -g supabase` (needs Node first) |
+| Supabase CLI | local DB, migrations, type gen | `npm i -g supabase` |
 | `gh` | PRs from the terminal | `winget install GitHub.cli` |
-
-Node is the critical path for B1 — nothing on the web side starts without it.
 
 ## Decisions that need a human in a browser
 
@@ -45,12 +41,32 @@ settle because everything else waits on the keys.
 
 ### 1. Supabase project (B1, ~10 min)
 
+The dashboard is still where the project itself gets created and where keys
+live, but the schema is applied from the repo with the CLI — that way
+`supabase/migrations/` (already tracked in git) stays the one source of
+truth, both of you can re-apply the same migrations without re-pasting SQL
+by hand, and a future schema change is a new migration file + `db push`
+instead of another trip to the SQL Editor.
+
 1. supabase.com → New project. Region: **Frankfurt (eu-central-1)** —
    Habitat for Humanity handles beneficiary/partner data, so EU hosting is
    the default-correct call, and it's free to choose now vs. a migration
    later.
-2. Database → Extensions → enable **postgis**.
-3. SQL Editor → paste `supabase/migrations/0001_init.sql` → Run.
+2. Database → Extensions → enable **postgis**. (One-time dashboard step —
+   the CLI doesn't manage extensions.)
+3. Install the CLI and apply the migration from the repo root:
+
+   ```bash
+   npm i -g supabase
+   supabase login                       # opens a browser to generate a token
+   supabase link --project-ref <ref>    # <ref> is in the project URL / Settings > General
+   supabase db push                     # applies supabase/migrations/0001_init.sql
+   ```
+
+   Both of you run `supabase link` once against the same project — it just
+   points your local CLI at it, it doesn't create a second project. Whoever
+   adds a migration later runs `db push` again; nobody edits the schema
+   through the SQL Editor from this point on.
 4. Settings → **API Keys** (Supabase retired the old anon/service_role names
    — new projects show **publishable** and **secret** keys instead) → copy
    into `api/.env` (from `.env.example`):
@@ -63,7 +79,8 @@ settle because everything else waits on the keys.
    - No JWT secret to copy — see the auth note below.
 5. Seed ~30 offers around a German city (confirm which with the team —
    Munich was the placeholder, pick wherever Habitat Germany actually has a
-   presence).
+   presence). Write this as `supabase/migrations/0002_seed_de.sql` rather
+   than pasting it into the dashboard, so it stays reproducible.
 
 **The one thing to get right:** `org_id` and `role` must land in the JWT's
 `app_metadata`, not `user_metadata` — users can edit their own
@@ -141,13 +158,13 @@ the contract.
 
 | # | Task | Blocked on |
 | - | ---- | ---------- |
-| 1 | Supabase project + run `0001_init.sql` | nothing — **do this first** |
+| 1 | Supabase project + `supabase db push` | nothing — **do this first** |
 | 2 | Verify RLS: two orgs, confirm neither reads the other's requirements | 1 |
 | 3 | `SupabaseRepository` in `api/app/repository.py` — the stubs are there | 1 |
-| 4 | Node + web app scaffold | Node install |
+| 4 | Web app build (Node is installed) | nothing |
 | 5 | Dealer pages: new listing, my listings, confirm reservation | 4 |
 | 6 | Charity pages: requirements, ranked matches, reserve | 4 |
-| 7 | Seed ~30 Mumbai offers | 1 |
+| 7 | Seed offers as a migration (`0002_seed_de.sql`) | 1 |
 
 The mock server Team A needs **already exists** — `MOCK_MODE=true` serves the
 frozen contract. Fill `MockRepository` from `contract/fixtures/` and B1's
