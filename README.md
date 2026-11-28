@@ -16,6 +16,10 @@ uv pip install -e ".[dev]"
 .venv/Scripts/python -m uvicorn app.main:app --reload   # :8000/docs
 ```
 
+For the API and the page together with live reload, run
+`backend/.venv/Scripts/python dev.py` from the repo root (see
+[SETUP.md](SETUP.md#seeing-changes-before-production)).
+
 Defaults to `MOCK_MODE=true` — boots with no Supabase and no API keys. Routed
 endpoints with no logic yet return `501`.
 

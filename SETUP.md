@@ -37,6 +37,43 @@ TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres \
 Without `TEST_DATABASE_URL`, the Postgres variants are skipped. CI runs them in
 the `api-postgres` job, so `SupabaseRepository` can't drift from the mock.
 
+## Seeing changes before production
+
+Three stages. A change only reaches the next one when the previous one
+looks right.
+
+**1. Live on your machine** (seconds). From the repo root:
+
+```bash
+supabase db start                       # once; local Postgres with migrations + seed
+backend/.venv/Scripts/python dev.py --db
+```
+
+Open <http://127.0.0.1:8000>. `dev.py` serves the API and the `public/` page
+together, the way Vercel does. It restarts within a second of any change
+under `backend/app/` or `contract/`; for `public/` changes just refresh the
+browser. That includes edits Claude makes in this working tree, so you can
+watch them land. `--db` uses the **local** database, never production; drop
+it to use in-memory mock data. `PORT=8010` picks another port.
+
+To start the local data over: `supabase db reset --local` (migrations +
+seed).
+
+**2. Preview URL per branch** (about a minute). Work happens on a branch, not
+`main`. Every pushed branch gets its own Vercel preview deployment, linked
+from the commit on GitHub and listed under Deployments in Vercel. Previews
+keep Vercel Authentication on, so only team members logged into Vercel see
+them.
+
+Previews should **not** write to the production database. In Vercel →
+Settings → Environment Variables, give the **Preview** environment
+`DATA_BACKEND=mock` and give `SUPABASE_DB_URL` to **Production** only. The
+trade-off: preview data lives in memory and can reset between requests. For
+anything that depends on persistence, use stage 1.
+
+**3. Production** (`main`). A branch is fast-forwarded into `main` only after
+its preview has been checked. `main` is what Team A and the demo use.
+
 ## Tooling
 
 Python 3.15, `uv`, Docker, Node, the Supabase CLI, and `gh` are all installed.
