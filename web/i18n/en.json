@@ -35,6 +35,10 @@
   "match.reason.price_under_budget": "Under budget",
   "match.reason.expires_soon": "Available until {date}",
   "match.reason.exact_category": "Exact category match",
+  "match.reason.donation": "Free, donated by the dealer",
+  "match.reason.price": "Priced listing (no budget set to compare against)",
+  "match.reason.covers_requirement": "Covers {percent}% of what you still need",
+  "error.org_mismatch": "This requirement belongs to a different organisation",
 
   "endpoint.heading": "Contract endpoints",
   "endpoint.not_implemented": "Not implemented yet",
