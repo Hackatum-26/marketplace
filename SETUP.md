@@ -161,9 +161,11 @@ so there's no `vercel.json`:
 
 1. vercel.com → sign up with GitHub.
 2. **Add New → Project** → import `Hackatum-26/marketplace`.
-3. **Framework Preset: FastAPI.** Leave build/output settings empty. If the
-   project already exists with "Other", change it under Settings → Build and
-   Deployment.
+3. **Framework Preset: FastAPI**, and **Root Directory empty** (the repo
+   root). Leave build/output settings empty. Both live under Settings → Build
+   and Deployment. A root directory of `api` (what the import screen first
+   picked) builds only that folder and fails with "The specified Root
+   Directory "api" does not exist".
 4. Settings → **Deployment Protection** → turn off **Vercel Authentication**
    for production. While it's on, every request, `/v1/*` included, redirects
    to a Vercel login page. Your browser gets through because you're logged
