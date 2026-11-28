@@ -9,5 +9,12 @@
   "match_radius_m": 75000,
   "taxonomy_version": "1.0.0",
   "receipt_template": "receipt.de.v1",
-  "house_templates": []
+  "house_templates": [
+    {
+      "key": "house.de.1room.25m2",
+      "label_key": "template.de.1room.25m2",
+      "floor_area_m2": 25,
+      "rooms": 1
+    }
+  ]
 }

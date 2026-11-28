@@ -2,13 +2,21 @@
 
 Never accept org_id from a request body — that would let any caller read
 another tenant's rows straight past row-level security.
+
+Verifies against the project's JWKS, not a shared secret: new Supabase
+projects sign user tokens with a rotatable ES256 key, and the legacy shared
+"JWT secret" (HS256-only) is no longer issued for them. Verifying with a
+secret against an ES256 token fails every request, silently, with a 401 —
+so there is no HS256 fallback path here to accidentally fall into.
 """
 
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Annotated
 
+import jwt
 from fastapi import Depends, Header, HTTPException, status
-from jose import JWTError, jwt
+from jwt import PyJWKClient
 
 from app.config import Settings, get_settings
 
@@ -39,6 +47,14 @@ def _unauthorized(detail: str) -> HTTPException:
     )
 
 
+@lru_cache
+def _jwk_client(jwks_url: str) -> PyJWKClient:
+    # Caches fetched keys internally and re-fetches on an unseen `kid`, so
+    # one client per URL is safe to reuse across requests and a key
+    # rotation doesn't need a redeploy.
+    return PyJWKClient(jwks_url)
+
+
 def current_principal(
     settings: Annotated[Settings, Depends(get_settings)],
     authorization: Annotated[str | None, Header()] = None,
@@ -51,13 +67,15 @@ def current_principal(
 
     token = authorization.split(" ", 1)[1]
     try:
+        signing_key = _jwk_client(settings.resolved_jwks_url).get_signing_key_from_jwt(token)
         claims = jwt.decode(
             token,
-            settings.supabase_jwt_secret,
-            algorithms=["HS256"],
+            signing_key.key,
+            algorithms=["ES256", "RS256"],
             audience="authenticated",
+            issuer=settings.resolved_jwt_issuer,
         )
-    except JWTError as exc:
+    except jwt.PyJWTError as exc:
         raise _unauthorized("invalid token") from exc
 
     app_meta = claims.get("app_metadata") or {}

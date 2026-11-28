@@ -45,54 +45,95 @@ settle because everything else waits on the keys.
 
 ### 1. Supabase project (B1, ~10 min)
 
-1. supabase.com → New project. Region: **Mumbai (ap-south-1)** — the demo is
-   Mumbai-based and PostGIS distance queries want to be near the data.
+1. supabase.com → New project. Region: **Frankfurt (eu-central-1)** —
+   Habitat for Humanity handles beneficiary/partner data, so EU hosting is
+   the default-correct call, and it's free to choose now vs. a migration
+   later.
 2. Database → Extensions → enable **postgis**.
 3. SQL Editor → paste `supabase/migrations/0001_init.sql` → Run.
-4. Settings → API → copy into `api/.env` (from `.env.example`):
+4. Settings → **API Keys** (Supabase retired the old anon/service_role names
+   — new projects show **publishable** and **secret** keys instead) → copy
+   into `api/.env` (from `.env.example`):
    - `SUPABASE_URL`
-   - `SUPABASE_ANON_KEY`
-   - `SUPABASE_SERVICE_ROLE_KEY` — server-only, bypasses row-level security,
-     never goes in a browser bundle
-   - `SUPABASE_JWT_SECRET` (Settings → API → JWT settings)
-5. Seed ~30 offers around Mumbai (B1 task 8).
+   - `SUPABASE_PUBLISHABLE_KEY` — starts `sb_publishable_`. Client-safe,
+     same role the anon key used to have: RLS still applies to it.
+   - `SUPABASE_SECRET_KEY` — starts `sb_secret_`. Server-only, bypasses
+     row-level security, never goes in a browser bundle. Same role the
+     service_role key used to have.
+   - No JWT secret to copy — see the auth note below.
+5. Seed ~30 offers around a German city (confirm which with the team —
+   Munich was the placeholder, pick wherever Habitat Germany actually has a
+   presence).
 
 **The one thing to get right:** `org_id` and `role` must land in the JWT's
 `app_metadata`, not `user_metadata` — users can edit their own
 `user_metadata`, so a tenant could rewrite their own `org_id` and read another
 org's rows. `app.auth.Principal` reads `app_metadata` only.
 
+**If a project predates this rename**, the dashboard may still show
+`anon`/`service_role` — those work identically to
+`publishable`/`secret` and don't need rotating; just map them to the same
+two env vars.
+
+**Auth: no shared JWT secret.** Settings → API → JWT settings is now marked
+*Legacy* in the dashboard, and a fresh project doesn't give you a usable
+shared secret — it signs user tokens with a rotatable ES256 key instead.
+`api/app/auth.py` verifies against the project's public JWKS (fetched from
+`SUPABASE_URL` automatically, cached, re-fetched on key rotation), so there's
+nothing to copy here. Only set `SUPABASE_JWKS_URL` /
+`SUPABASE_JWT_ISSUER` if a project is old enough to still be HS256.
+
 ### 2. Anthropic API key (B2, ~2 min)
 
 console.anthropic.com → API keys → `ANTHROPIC_API_KEY` in `api/.env`. Only the
 intake parser needs it; everything else runs without.
 
-### 3. Deployment target
+### 3. Deployment target — Vercel, one project (~5 min)
 
-My recommendation: **Supabase (managed Postgres) + Railway or Fly.io for the
-API + Vercel for the web app.** Reasoning:
+Decided: **one Vercel project serving both the static page and the FastAPI
+service**, backed by Supabase. Fastest path to a shippable, iterable URL,
+git-push deploy, and a preview URL per branch for free. No AWS, no VPC, no
+IAM — there's no prize for infra work in a hackathon.
 
-- Supabase gives us Postgres + PostGIS + auth + row-level security in one
-  click. Rolling that ourselves on AWS costs hours we don't have.
-- The API is one stateless container with a Dockerfile already written.
-  Railway and Fly both deploy it from the repo in a couple of minutes.
-- Vercel for the frontend is a git-push deploy.
+`vercel.json` already routes `/v1/*`, `/docs`, and `/openapi.json` to the
+Python function and everything else to the static `web/` page — nothing to
+configure on that side.
 
-**Don't use raw AWS for this.** ECS/Fargate + RDS + ALB is 1–2 hours of IAM,
-VPC, and security-group work before the first request serves, and there is no
-prize for it in a hackathon. If a sponsor requires AWS, the cheapest escape is
-**AWS App Runner** pointed at the container image — one service, no VPC — with
-the database still on Supabase.
+1. vercel.com → sign up with GitHub.
+2. **Add New → Project** → import `Hackatum-26/marketplace`.
+3. **Framework Preset: Other.** Leave build/output settings empty.
+4. Deploy.
+5. **Settings → Environment Variables** — add these (tick Production +
+   Preview for each):
 
-Everything we've built stays portable either way: the API is a stateless
-container reading config from env vars.
+   | Variable | Value |
+   | -------- | ----- |
+   | `MOCK_MODE` | `true` (keep this until `SupabaseRepository` is actually implemented) |
+   | `ANTHROPIC_API_KEY` | from step 2 below |
+   | `SUPABASE_URL` | from step 1 above |
+   | `SUPABASE_PUBLISHABLE_KEY` | from step 1 above |
+   | `SUPABASE_SECRET_KEY` | from step 1 above |
+
+   Nothing to add for auth — the API derives the JWKS URL from
+   `SUPABASE_URL`. Add `SUPABASE_JWKS_URL` / `SUPABASE_JWT_ISSUER` only if
+   the Supabase project turns out to be on legacy HS256.
+
+**You don't need GitHub Actions secrets or a deploy workflow for this** —
+Vercel's GitHub app deploys on push on its own. `.github/workflows/ci.yml` is
+CI only (lint, tests, contract validation), separate from the deploy.
+
+**Known risk:** Vercel's Python functions have a request-duration cap, and
+LLM photo parsing (`app/intake/parser.py`) is the one call likely to exceed
+it. Test that path early. If it trips, the Dockerfile under `api/` already
+runs the same app as a long-lived container — moving just that service to
+Fly.io or Railway is a ~10-minute change that doesn't touch the frontend or
+the contract.
 
 | Piece | Platform | Why |
 | ----- | -------- | --- |
-| Postgres + auth + RLS | Supabase (Mumbai) | PostGIS + row-level security out of the box |
-| API container | Railway / Fly.io | Dockerfile ready, deploys from the repo |
-| Web app | Vercel | git-push deploy |
-| Fallback if AWS is required | App Runner + Supabase | avoids VPC/IAM work |
+| Postgres + auth + RLS | Supabase (Frankfurt) | PostGIS + row-level security out of the box, EU data residency |
+| API + static web | Vercel (one project) | git-push deploy, preview URL per branch, fastest to iterate |
+| Escape hatch for the API only | Fly.io / Railway, from the existing Dockerfile | if serverless timeouts bite on photo parsing |
 
 ## Division of labour
 

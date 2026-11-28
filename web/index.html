@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Doel Exchange</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <h1 id="app-name">Doel Exchange</h1>
+        <p id="app-tagline" class="tagline"></p>
+      </div>
+      <div class="topbar-right">
+        <label class="picker">
+          <span id="region-label">Region</span>
+          <select id="country-select" aria-label="Region"></select>
+        </label>
+        <span id="health-badge" class="badge">…</span>
+      </div>
+    </header>
+
+    <main>
+      <section class="panel">
+        <h2 id="region-heading">Region config</h2>
+        <div id="region-body" class="panel-body">…</div>
+      </section>
+
+      <section class="panel">
+        <h2 id="endpoint-heading">Contract endpoints</h2>
+        <div id="endpoint-body" class="panel-body">…</div>
+      </section>
+
+      <section class="panel panel-wide">
+        <h2 id="taxonomy-heading">Material categories</h2>
+        <div id="taxonomy-body" class="cards">…</div>
+      </section>
+    </main>
+
+    <footer>
+      <p id="footer-note" class="muted"></p>
+    </footer>
+
+    <script src="app.js"></script>
+  </body>
+</html>

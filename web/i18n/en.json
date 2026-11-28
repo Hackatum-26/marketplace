@@ -1,0 +1,47 @@
+{
+  "app.name": "Doel Exchange",
+  "app.tagline": "Surplus building material, matched to the people who need it",
+
+  "nav.offers": "Offers",
+  "nav.requirements": "Requirements",
+  "nav.matches": "Matches",
+
+  "status.api_online": "API online",
+  "status.api_offline": "API unreachable",
+  "status.mock_mode": "Mock data",
+  "status.live_mode": "Live data",
+
+  "region.label": "Region",
+  "region.currency": "Currency",
+  "region.standards": "Standards",
+  "region.radius": "Match radius",
+  "region.languages": "Languages",
+
+  "taxonomy.heading": "Material categories",
+  "taxonomy.attributes": "Attributes",
+  "taxonomy.unit": "Unit",
+  "taxonomy.none": "No categories for this region",
+
+  "taxonomy.brick.clay.solid": "Clay brick, solid",
+  "taxonomy.cement.opc": "Cement (OPC)",
+  "taxonomy.steel.rebar": "Steel rebar",
+  "taxonomy.aggregate.sand": "Sand",
+  "taxonomy.timber.plank": "Timber plank",
+  "taxonomy.roofing.sheet.metal": "Metal roofing sheet",
+  "taxonomy.tile.floor.ceramic": "Ceramic floor tile",
+  "taxonomy.block.concrete.hollow": "Hollow concrete block",
+
+  "match.reason.within_radius": "{distance_km} km away",
+  "match.reason.price_under_budget": "Under budget",
+  "match.reason.expires_soon": "Available until {date}",
+  "match.reason.exact_category": "Exact category match",
+
+  "endpoint.heading": "Contract endpoints",
+  "endpoint.not_implemented": "Not implemented yet",
+  "endpoint.ok": "OK",
+
+  "template.de.1room.25m2": "Single room, 25 m²",
+  "template.in.1room.25m2": "Single room, 25 m²",
+
+  "footer.contract_frozen": "Contract frozen — see contract/openapi.yaml"
+}
