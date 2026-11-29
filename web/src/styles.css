@@ -368,6 +368,56 @@ label.checkbox input {
   align-self: center;
 }
 
+.match-map {
+  margin: 12px 0 0;
+  display: grid;
+  gap: 6px;
+}
+.match-map-canvas {
+  height: 300px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  /* Leaflet's panes use z-index up to 1000; keep them under the app's UI. */
+  isolation: isolate;
+  z-index: 0;
+}
+.match-map figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.map-pin {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  font: 700 12px/1 system-ui, sans-serif;
+  border: 2px solid var(--surface);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+  background: var(--muted);
+  color: var(--surface);
+}
+.map-pin-site,
+.map-pin.active {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.map-pin-site {
+  font-size: 14px;
+}
+.map-pin.active {
+  transform: scale(1.2);
+}
+.card-active {
+  border-color: var(--accent);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .match-map .leaflet-tile-pane {
+    filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9);
+  }
+}
+
 .plan-summary {
   margin-top: 12px;
   padding: 12px;

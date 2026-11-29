@@ -9,6 +9,7 @@ from app.routers import (
     offers,
     regions,
     requirements,
+    route,
     session,
     taxonomy,
 )
@@ -37,6 +38,7 @@ app.include_router(changes.router, prefix="/v1", tags=["changes"])
 app.include_router(offers.router, prefix="/v1", tags=["web: offers"])
 app.include_router(session.router, prefix="/v1", tags=["web: session"])
 app.include_router(intake.router, prefix="/v1", tags=["web: intake"])
+app.include_router(route.router, prefix="/v1", tags=["web: route"])
 
 
 @app.get("/v1/health")

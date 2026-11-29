@@ -4,7 +4,7 @@ Why things are the way they are: [03-decision-log.md](03-decision-log.md).
 
 Status: ✅ done and tested · 🟡 partial · ⬜ not started
 
-Test run: `cd backend && .venv/Scripts/python -m pytest -q` → **250 passed** (42 Postgres tests skip without `TEST_DATABASE_URL`), no
+Test run: `cd backend && .venv/Scripts/python -m pytest -q` → **256 passed** (42 Postgres tests skip without `TEST_DATABASE_URL`), no
 API key or database needed. `ruff check app tests` is clean.
 
 ## 0. B2 roadmap (README) — scorecard
@@ -127,6 +127,14 @@ budget (same currency, price per unit ≤ budget per unit; donations pass).
 
 Unroutable pairs, ORS errors and quota responses fall back to straight line.
 The results are cached (`app/matching/routing.py`).
+
+**Map (web).** `GET /v1/route?from_lat&from_lon&to_lat&to_lon` (web addition)
+returns the road path for one pair from the ORS directions API, thinned to
+≤ 400 points and cached, with the same cooldown; no key, no route, an ORS
+failure or a pair over 300 km gives a straight line with `source: "straight"`.
+The charity page draws the site and the plan's offers on a Leaflet/OSM map:
+solid lines follow the road, dashed are straight. Dealers get no map, since
+the other side's site location is private.
 
 **Price assumption** (contract is silent): `Offer.price` is for the whole
 `quantity_available`, `max_price` for the whole `quantity_required`; compared
@@ -304,7 +312,7 @@ match that would 409 and a reserved pair claims no share. 100 × 100 ≈ 1.5 s.
 | `test_normalise.py` | 17 | units, bag size, money, FX, attribute cleanup |
 | `test_embeddings.py` | 31 | vectors, suggestions incl. all 1.1.0 categories, synonyms + labels for every category |
 | `test_matching.py` | 39 | every constraint and signal, ranking, match ids, reason codes ↔ `en.json` |
-| `test_routing.py` | 19 | ORS client, cache, cooldown, road distance in the matcher |
+| `test_routing.py` | 25 | ORS client, cache, cooldown, road distance in the matcher |
 | `test_delivery.py` | 16 | estimate formula, vehicle choice, drive-time limit and signal, delivery signal |
 | `test_validation.py` | 15 | every rule, cleaning, batch rejection in order, offer 422 |
 | `test_allocation.py` | 19 | reverse matching, lot combining, fairness, priority, no over-allocation, plan + reserve over HTTP |
