@@ -129,6 +129,20 @@
   "taxonomy.board.gypsum": "Gypsum plasterboard",
   "taxonomy.paint.emulsion": "Emulsion paint",
 
+  "map.label": "Map of your site and the matching offers",
+  "map.site": "Your site",
+  "map.drive_min": "{min} min drive",
+  "map.legend_road": "Solid lines follow the road.",
+  "map.legend_straight": "Dashed lines are straight-line distance: road routes aren't available on this server.",
+  "map.legend_straight_some": "Dashed lines are straight-line distance where no road route was found.",
+
+  "vehicle.van": "van",
+  "vehicle.truck_7_5t": "7.5 t truck",
+  "vehicle.truck_18t": "18 t truck",
+  "vehicle.mini_truck": "mini truck",
+  "vehicle.pickup": "pickup truck",
+  "vehicle.truck": "truck",
+
   "match.reason.within_radius": "{distance_km} km away",
   "match.reason.price_under_budget": "Under budget",
   "match.reason.expires_soon": "Available until {date}",

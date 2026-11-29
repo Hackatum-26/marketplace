@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 
 import { api, ApiError } from "../api";
+import { MatchMap } from "../MatchMap";
 import { date, distance, lotPrice, newId, quantity, reason } from "../format";
 import { t } from "../i18n";
 import { useSession } from "../session";
@@ -101,8 +102,15 @@ function Matches({
   const [reserved, setReserved] = useState<Match[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The card whose route the map highlights (hovered card or clicked pin).
+  const [activeId, setActiveId] = useState<string | null>(null);
 
   useEffect(() => setView("plan"), [requirement.id]);
+
+  const pick = useCallback((matchId: string) => {
+    setActiveId(matchId);
+    document.getElementById(`match-${matchId}`)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, []);
 
   const load = useCallback(async () => {
     setMatches(null);
@@ -134,8 +142,11 @@ function Matches({
   // A requirement reserves from an offer once (the match id is per pair).
   // The plan already skips reserved pairs; the v1 list still returns them as
   // proposals, which would 409, so leave those out here too.
-  const reservedIds = new Set(reserved.map((m) => m.id));
-  const shown = matches?.filter((m) => m.status === "proposed" && !reservedIds.has(m.id)) ?? null;
+  // Memoised: the map keys its route requests on this array.
+  const shown = useMemo(() => {
+    const reservedIds = new Set(reserved.map((m) => m.id));
+    return matches?.filter((m) => m.status === "proposed" && !reservedIds.has(m.id)) ?? null;
+  }, [matches, reserved]);
   const unit = requirement.quantity_required.unit;
   const planCovered = shown?.reduce((sum, m) => sum + m.quantity_matched.value, 0) ?? 0;
   const planNeeded = plan ? plan.quantity_covered.value + plan.quantity_outstanding.value : 0;
@@ -254,12 +265,18 @@ function Matches({
         </>
       )}
 
+      {requirement.location && shown && shown.length > 0 && (
+        <MatchMap site={requirement.location} matches={shown} activeId={activeId} onPick={pick} />
+      )}
+
       <div className="cards">
         {shown?.map((m, i) => (
           <MatchCard
             key={m.id}
             match={m}
             rank={i + 1}
+            active={m.id === activeId}
+            onFocus={() => setActiveId(m.id)}
             onReserved={async () => {
               await onReserved();
               await load();
@@ -271,7 +288,19 @@ function Matches({
   );
 }
 
-function MatchCard({ match, rank, onReserved }: { match: Match; rank: number; onReserved: () => Promise<void> }) {
+function MatchCard({
+  match,
+  rank,
+  active,
+  onFocus,
+  onReserved,
+}: {
+  match: Match;
+  rank: number;
+  active: boolean;
+  onFocus: () => void;
+  onReserved: () => Promise<void>;
+}) {
   const [amount, setAmount] = useState(String(match.quantity_matched.value));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -295,7 +324,12 @@ function MatchCard({ match, rank, onReserved }: { match: Match; rank: number; on
   }
 
   return (
-    <article className="card">
+    <article
+      id={`match-${match.id}`}
+      className={`card${active ? " card-active" : ""}`}
+      onMouseEnter={onFocus}
+      onFocus={onFocus}
+    >
       <div className="card-head">
         <span className="rank">#{rank}</span>
         <span className="card-title">{offer?.item_spec.description || t(`taxonomy.${offer?.item_spec.category}`)}</span>

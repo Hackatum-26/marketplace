@@ -203,3 +203,116 @@ def test_default_router_comes_from_settings():
     [match] = match_requirement(_requirement(), [_offer(DADAR)], REGION, now=NOW)
     reason = next(r for r in match.reasons if r.code == "within_radius")
     assert reason.params["by_road"] is False
+
+
+# --------------------------------------------------------------------------
+# Drawn routes (ORS directions) and GET /v1/route for the web map
+# --------------------------------------------------------------------------
+
+
+def _directions(n_points=3):
+    def reply(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        (lon1, lat1), (lon2, lat2) = body["coordinates"]
+        coords = [
+            [lon1 + (lon2 - lon1) * i / (n_points - 1), lat1 + (lat2 - lat1) * i / (n_points - 1)]
+            for i in range(n_points)
+        ]
+        feature = {
+            "geometry": {"coordinates": coords},
+            "properties": {"summary": {"distance": 9876.5, "duration": 840.2}},
+        }
+        return httpx.Response(200, json={"features": [feature]})
+
+    return reply
+
+
+def test_path_asks_directions_and_flips_to_lat_lon():
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return _directions()(request)
+
+    ors = OpenRouteService("k", transport=httpx.MockTransport(handler), clock=Clock())
+    path = ors.path(COLABA, DADAR)
+    assert str(calls[0].url) == "https://api.openrouteservice.org/v2/directions/driving-car/geojson"
+    assert json.loads(calls[0].content)["coordinates"][0] == [COLABA.lon, COLABA.lat]
+    assert path.points[0] == (COLABA.lat, COLABA.lon) and path.points[-1] == (DADAR.lat, DADAR.lon)
+    assert path.distance_m == 9876 and path.duration_s == 840
+    ors.path(COLABA, DADAR)
+    assert len(calls) == 1  # cached
+
+
+def test_long_paths_are_thinned_but_keep_both_ends():
+    from app.matching.routing import MAX_PATH_POINTS
+
+    ors = OpenRouteService("k", transport=httpx.MockTransport(_directions(5001)), clock=Clock())
+    path = ors.path(COLABA, DADAR)
+    assert len(path.points) <= MAX_PATH_POINTS + 1
+    assert path.points[0] == pytest.approx((COLABA.lat, COLABA.lon))
+    assert path.points[-1] == pytest.approx((DADAR.lat, DADAR.lon))
+
+
+def test_path_failure_cools_down_and_no_route_is_none():
+    clock = Clock()
+    hits = []
+
+    def down(request):
+        hits.append(1)
+        return httpx.Response(503)
+
+    ors = OpenRouteService("k", transport=httpx.MockTransport(down), clock=clock)
+    assert ors.path(COLABA, DADAR) is None
+    assert ors.path(COLABA, BANDRA) is None
+    assert len(hits) == 1  # second call skipped during the cooldown
+    clock.t += COOLDOWN_S + 1
+    unroutable = OpenRouteService(
+        "k", transport=httpx.MockTransport(lambda r: httpx.Response(404)), clock=clock
+    )
+    assert unroutable.path(COLABA, DADAR) is None
+
+
+def _route(client, a, b):
+    params = {"from_lat": a.lat, "from_lon": a.lon, "to_lat": b.lat, "to_lon": b.lon}
+    return client.get("/v1/route", params=params)
+
+
+def test_route_endpoint_is_straight_without_a_key():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    res = _route(TestClient(app), COLABA, DADAR)
+    assert res.status_code == 200
+    body = res.json()
+    assert body["source"] == "straight"
+    assert body["path"] == [[COLABA.lat, COLABA.lon], [DADAR.lat, DADAR.lon]]
+    assert 10_000 < body["distance_m"] < 15_000
+
+
+def test_route_endpoint_draws_the_road_with_ors(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    import app.routers.route as route_router
+    from app.main import app
+
+    ors = OpenRouteService("k", transport=httpx.MockTransport(_directions(4)), clock=Clock())
+    monkeypatch.setattr(route_router, "get_router", lambda: ors)
+    body = _route(TestClient(app), COLABA, DADAR).json()
+    assert body["source"] == "road" and len(body["path"]) == 4
+    assert body["distance_m"] == 9876 and body["duration_s"] == 840
+    # far beyond any region radius: straight, ORS not asked
+    far = _route(TestClient(app), COLABA, PUNE.model_copy(update={"lat": 28.6})).json()
+    assert far["source"] == "straight"
+
+
+def test_route_endpoint_rejects_bad_coordinates():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    res = TestClient(app).get(
+        "/v1/route", params={"from_lat": 91, "from_lon": 0, "to_lat": 0, "to_lon": 0}
+    )
+    assert res.status_code == 422

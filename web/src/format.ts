@@ -37,6 +37,12 @@ export function date(iso: string | null | undefined): string {
 export function reason(r: MatchReason): string {
   const params = { ...r.params };
   if (typeof params.date === "string") params.date = date(params.date);
+  // Vehicle keys come from contract/delivery/*.json; show a label, or the key
+  // itself for a vehicle added there without one.
+  if (typeof params.vehicle === "string") {
+    const label = t(`vehicle.${params.vehicle}`);
+    params.vehicle = label === `vehicle.${params.vehicle}` ? params.vehicle.replace(/_/g, " ") : label;
+  }
   let code = r.code;
   // "split with 0 other requests" reads wrong; pick the variant that fits.
   if (code === "planned_share") {

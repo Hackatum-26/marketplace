@@ -46,6 +46,20 @@ class Route(NamedTuple):
     duration_s: int | None
 
 
+class RoutePath(NamedTuple):
+    """A road route to draw: points as (lat, lon), plus its length and time."""
+
+    points: list[tuple[float, float]]
+    distance_m: int
+    duration_s: int | None
+
+
+# Points kept per drawn route. A cross-city route comes back with thousands;
+# a few hundred look the same on a map and keep the response small.
+MAX_PATH_POINTS = 400
+PATH_CACHE_SIZE = 2_000
+
+
 class DistanceProvider(Protocol):
     name: str
 
@@ -83,6 +97,7 @@ class OpenRouteService:
         self._cache: OrderedDict[tuple, Route | None] = OrderedDict()
         self._lock = threading.Lock()
         self._down_until = 0.0
+        self._paths: OrderedDict[tuple, RoutePath | None] = OrderedDict()
 
     def routes(self, origin: GeoPoint, destinations: list[GeoPoint]) -> list[Route | None]:
         keys = [_key(origin, d) for d in destinations]
@@ -104,6 +119,54 @@ class OpenRouteService:
                         self._cache.popitem(last=False)
         with self._lock:
             return [self._cache.get(k) for k in keys]
+
+    def path(self, origin: GeoPoint, dest: GeoPoint) -> RoutePath | None:
+        """The road route between two points, for drawing on a map (ORS
+        directions API). None when ORS can't route it, is failing (the same
+        cooldown as the matrix) or is out of quota: draw a straight line."""
+        key = _key(origin, dest)
+        with self._lock:
+            if key in self._paths:
+                self._paths.move_to_end(key)
+                return self._paths[key]
+            if self._clock() < self._down_until:
+                return None
+        try:
+            found = self._fetch_path(origin, dest)
+        except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
+            log.warning("openrouteservice directions failed (%s); straight line", exc)
+            with self._lock:
+                self._down_until = self._clock() + COOLDOWN_S
+            return None
+        with self._lock:
+            self._paths[key] = found
+            while len(self._paths) > PATH_CACHE_SIZE:
+                self._paths.popitem(last=False)
+        return found
+
+    def _fetch_path(self, origin: GeoPoint, dest: GeoPoint) -> RoutePath | None:
+        url = f"{self.base_url}/v2/directions/{self.profile}/geojson"
+        body = {"coordinates": [[origin.lon, origin.lat], [dest.lon, dest.lat]]}
+        with httpx.Client(timeout=self.timeout_s, transport=self._transport) as client:
+            response = client.post(url, json=body, headers={"Authorization": self.api_key})
+        if response.status_code == 404:  # ORS: no route between these points
+            return None
+        response.raise_for_status()
+        feature = response.json()["features"][0]
+        coords = feature["geometry"]["coordinates"]
+        summary = feature["properties"].get("summary", {})
+        if len(coords) < 2:
+            raise ValueError("route has fewer than two points")
+        step = max(1, -(-len(coords) // MAX_PATH_POINTS))  # ceil division
+        kept = coords[::step]
+        if kept[-1] != coords[-1]:
+            kept.append(coords[-1])
+        duration = summary.get("duration")
+        return RoutePath(
+            points=[(lat, lon) for lon, lat, *_ in kept],  # ORS is [lon, lat]
+            distance_m=int(summary.get("distance", 0)),
+            duration_s=None if duration is None else int(duration),
+        )
 
     def _fetch(self, origin: GeoPoint, destinations: list[GeoPoint]) -> list[Route | None]:
         out: list[Route | None] = []
