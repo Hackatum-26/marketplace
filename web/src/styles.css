@@ -13,6 +13,8 @@
   --err-bg: #fae3e1;
   --err-fg: #8d2f26;
   --selected: #efe8db;
+  --control-radius: 9px;
+  --card-radius: 16px;
   color-scheme: light;
 }
 
@@ -54,13 +56,13 @@ select {
   width: 100%;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 2px;
+  border-radius: var(--control-radius);
   padding: 7px 9px;
 }
 
 button {
   cursor: pointer;
-  border-radius: 2px;
+  border-radius: var(--control-radius);
   padding: 7px 14px;
   border: 1px solid var(--border);
   background: var(--surface);
@@ -161,7 +163,6 @@ label {
 
 .panel {
   background: transparent;
-  border-top: 2px solid var(--text);
   padding: 16px 0;
   min-width: 0;
 }
@@ -186,7 +187,7 @@ label {
   padding: 12px;
   margin-bottom: 14px;
   border: 1px solid var(--border);
-  border-radius: 2px;
+  border-radius: var(--control-radius);
 }
 
 .list {
@@ -194,7 +195,7 @@ label {
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 0;
+  gap: 10px;
 }
 .row-button {
   width: 100%;
@@ -203,11 +204,6 @@ label {
   grid-template-areas: "title badge" "meta badge";
   gap: 2px 10px;
   text-align: left;
-  background: transparent;
-  border: 0;
-  border-bottom: 1px solid var(--border);
-  border-radius: 0;
-  padding: 14px 12px;
 }
 .row-button.selected {
   background: var(--selected);
@@ -234,11 +230,8 @@ label {
   margin-top: 12px;
 }
 .card {
-  border: 1px solid var(--border);
-  border-radius: 2px;
-  padding: 12px 14px;
   display: grid;
-  gap: 8px;
+  gap: 12px;
 }
 .card-head {
   display: flex;
@@ -299,7 +292,7 @@ label {
 .badge {
   display: inline-block;
   padding: 2px 9px;
-  border-radius: 0;
+  border-radius: 5px;
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
@@ -321,7 +314,7 @@ label {
 .err {
   color: var(--err-fg);
   background: var(--err-bg);
-  border-radius: 2px;
+  border-radius: var(--control-radius);
   padding: 6px 10px;
   margin: 8px 0 0;
 }
@@ -342,7 +335,7 @@ textarea {
   color: inherit;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 2px;
+  border-radius: var(--control-radius);
   padding: 7px 9px;
   resize: vertical;
 }
@@ -365,9 +358,6 @@ label.checkbox input {
   grid-template-columns: 1fr auto;
   grid-template-areas: "title badge" "meta badge" "demand demand";
   gap: 2px 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 2px;
 }
 .listing .badge,
 .reserved-row .badge {
@@ -379,7 +369,7 @@ label.checkbox input {
   margin-top: 12px;
   padding: 12px;
   border: 1px solid var(--border);
-  border-radius: 2px;
+  border-radius: var(--control-radius);
   display: grid;
   gap: 8px;
 }
@@ -424,7 +414,7 @@ label.checkbox input {
 .reserved {
   margin: 12px 0 4px;
   padding: 12px;
-  border-radius: 2px;
+  border-radius: var(--control-radius);
   background: var(--selected);
 }
 
@@ -465,7 +455,7 @@ a.button {
   display: inline-block;
   text-align: center;
   text-decoration: none;
-  border-radius: 2px;
+  border-radius: var(--control-radius);
   padding: 9px 16px;
   border: 1px solid var(--border);
   background: var(--surface);
@@ -489,7 +479,7 @@ a.button.primary {
   justify-content: space-between;
   align-items: center;
   padding: 20px 0;
-  border-bottom: 2px solid var(--text);
+  border-bottom: 1px solid var(--border);
 }
 .landing-bar .brand-name {
   color: var(--text);
@@ -517,7 +507,7 @@ a.button.primary {
   gap: 16px 24px;
 }
 .entry-actions { margin-top: 32px; }
-.material-plate { margin: 0; }
+.material-plate { margin: 0; overflow: hidden; }
 .material-plate img { display: block; width: 100%; height: auto; aspect-ratio: 4/3; object-fit: cover; }
 .material-plate figcaption {
   display: flex;
@@ -525,12 +515,11 @@ a.button.primary {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 2px 12px;
-  border-bottom: 1px solid var(--border);
-  padding: 10px 0;
+  padding: 14px 20px;
 }
 .material-plate strong { font-size: 21px; }
 .material-plate span { font-size: 15px; color: var(--muted); }
-.landing-foot { padding: 18px 0; border-top: 1px solid var(--text); }
+.landing-foot { padding: 18px 0; border-top: 1px solid var(--border); }
 .next-steps { padding-left: 20px; }
 @media (max-width: 700px) {
  .exchange-cover { grid-template-columns: 1fr; gap: 36px; }
@@ -600,10 +589,14 @@ a.button.primary {
 a { text-underline-offset: 0.18em; }
 button:hover:enabled, a.button:hover { border-color: var(--text); }
 button.primary:hover:enabled, a.button.primary:hover { background: #833524; }
-.card, .listing, .reserved-row {
-  border-width: 1px 0 0;
-  border-radius: 0;
-  padding: 14px 0;
+.card, .listing, .reserved-row, .row-button, .material-plate {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--card-radius);
+  box-shadow: 0 2px 6px rgb(61 44 28 / 5%);
+}
+.card, .listing, .reserved-row, .row-button {
+  padding: 16px clamp(14px, 2vw, 22px);
 }
 .reserve, .panel-head { flex-wrap: wrap; }
 @media (max-width: 440px) {
