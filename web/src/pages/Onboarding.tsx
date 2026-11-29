@@ -105,7 +105,6 @@ export function OnboardingPage() {
 
         {step === "org" && (
           <form className="stack" onSubmit={submitOrg}>
-            <span className="eyebrow">{t(`landing.${r}.eyebrow`)}</span>
             <h1>{t(`onboarding.${r}.org_title`)}</h1>
             <p className="muted">{t(`onboarding.${r}.org_intro`)}</p>
             <label>
@@ -209,7 +208,7 @@ export function OnboardingPage() {
           <div className="stack">
             <h1>{t("onboarding.done.title")}</h1>
             <p className="muted">{t(`onboarding.${r}.done_intro`)}</p>
-            <ul className="ticks">
+            <ul className="next-steps">
               <li>{t(`onboarding.${r}.next1`)}</li>
               <li>{t(`onboarding.${r}.next2`)}</li>
             </ul>

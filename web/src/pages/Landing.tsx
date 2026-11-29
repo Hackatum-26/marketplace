@@ -5,13 +5,6 @@ import { t } from "../i18n";
 import { useSession } from "../session";
 import { errorText } from "../shared";
 
-const SIDES = [
-  { role: "dealer", points: ["landing.dealer.p1", "landing.dealer.p2", "landing.dealer.p3"] },
-  { role: "charity", points: ["landing.charity.p1", "landing.charity.p2", "landing.charity.p3"] },
-] as const;
-
-const STEPS = ["landing.step1", "landing.step2", "landing.step3"];
-
 /** Public front page. Signed-in visitors go straight to their own page. */
 export function LandingPage() {
   const { ready, me, continueAsDemo } = useSession();
@@ -41,46 +34,31 @@ export function LandingPage() {
         <Link to="/login">{t("session.sign_in")}</Link>
       </header>
 
-      <section className="hero">
-        <h1>{t("landing.title")}</h1>
-        <p className="hero-lede">{t("landing.lede")}</p>
-      </section>
+      <main className="exchange-cover">
+        <section className="hero">
+          <h1>{t("landing.title")}</h1>
+          <p className="hero-lede">{t("landing.lede")}</p>
+          <div className="entry-actions">
+            <Link className="button primary" to="/start?role=charity">{t("landing.charity.cta")}</Link>
+            <Link to="/start?role=dealer">{t("landing.dealer.cta")}</Link>
+          </div>
+        </section>
 
-      <section className="sides" aria-label={t("landing.choose")}>
-        {SIDES.map((side) => (
-          <article key={side.role} className={`panel side side-${side.role}`}>
-            <span className="eyebrow">{t(`landing.${side.role}.eyebrow`)}</span>
-            <h2>{t(`landing.${side.role}.title`)}</h2>
-            <ul className="ticks">
-              {side.points.map((p) => (
-                <li key={p}>{t(p)}</li>
-              ))}
-            </ul>
-            <Link className="button primary" to={`/start?role=${side.role}`}>
-              {t(`landing.${side.role}.cta`)}
-            </Link>
-          </article>
-        ))}
-      </section>
-
-      <section className="how">
-        <h2>{t("landing.how")}</h2>
-        <ol className="how-steps">
-          {STEPS.map((key, i) => (
-            <li key={key}>
-              <span className="how-n">{i + 1}</span>
-              <span>{t(key)}</span>
-            </li>
-          ))}
-        </ol>
-      </section>
+        <figure className="material-plate">
+          <img src="/clay-bricks.jpg" alt={t("landing.brick_photo")} width="960" height="720" />
+          <figcaption>
+            <strong>{t("landing.brick_title")}</strong>
+            <span>{t("landing.brick_caption")}</span>
+          </figcaption>
+        </figure>
+      </main>
 
       <footer className="landing-foot">
-        <span className="muted">{t("landing.demo_prompt")}</span>
-        <button className="secondary" disabled={busy} onClick={() => void demo()}>
+        <span>{t("landing.demo_prompt")}</span>
+        <button className="link" disabled={busy} onClick={() => void demo()}>
           {t("session.continue_demo")}
         </button>
-        {error && <p className="err">{error}</p>}
+        {error && <p role="alert" className="err">{error}</p>}
       </footer>
     </div>
   );
