@@ -9,6 +9,9 @@ import { Layout } from "./pages/Layout";
 import { LoginPage } from "./pages/Login";
 import { OnboardingPage } from "./pages/Onboarding";
 import { SessionProvider } from "./session";
+import "@fontsource/barlow-semi-condensed/latin-600.css";
+import "@fontsource/source-sans-3/latin-400.css";
+import "@fontsource/source-sans-3/latin-600.css";
 import "./styles.css";
 
 const router = createBrowserRouter([

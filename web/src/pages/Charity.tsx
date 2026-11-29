@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 
 import { api, ApiError } from "../api";
 import { MatchMap } from "../MatchMap";
-import { date, distance, lotPrice, money, newId, quantity, reason } from "../format";
+import { date, distance, lotPrice, newId, quantity, reason } from "../format";
 import { t } from "../i18n";
 import { useSession } from "../session";
 import { PLACES, StatusBadge } from "../shared";
@@ -30,7 +30,9 @@ export function CharityPage() {
     void load();
   }, [load]);
 
-  const current = requirements?.find((r) => r.id === selected) ?? null;
+  const current = requirements?.find((r) => r.id === selected)
+    ?? requirements?.find((r) => r.status === "open" || r.status === "partially_matched")
+    ?? requirements?.[0];
 
   return (
     <div className="split">
@@ -61,7 +63,8 @@ export function CharityPage() {
           {requirements?.map((r) => (
             <li key={r.id}>
               <button
-                className={`row-button${r.id === selected ? " selected" : ""}`}
+                className={`row-button${r.id === current?.id ? " selected" : ""}`}
+                aria-pressed={r.id === current?.id}
                 onClick={() => setSelected(r.id)}
               >
                 <span className="row-title">{t(`taxonomy.${r.item_spec.category}`)}</span>
@@ -76,13 +79,11 @@ export function CharityPage() {
         </ul>
       </section>
 
-      <section className="panel">
-        {current ? (
-          <Matches requirement={current} onReserved={load} />
-        ) : (
-          <p className="muted">{t("charity.pick_requirement")}</p>
-        )}
-      </section>
+      {current && (
+        <section className="panel">
+          <Matches key={current.id} requirement={current} onReserved={load} />
+        </section>
+      )}
     </div>
   );
 }
@@ -336,11 +337,12 @@ function MatchCard({
           {t("match.score_value", { score: Math.round(match.score * 100) })}
         </span>
       </div>
-      <div className="facts">
-        <span>{distance(match.distance_m)}</span>
-        <span>{money(offer?.price)}</span>
-        <span>{t("match.available", { quantity: quantity(offer?.quantity_available) })}</span>
-      </div>
+      <dl className="offer-facts">
+        <div><dt>{t("match.quantity")}</dt><dd>{quantity(match.quantity_matched)}</dd></div>
+        <div><dt>{t("match.pickup_distance")}</dt><dd>{distance(match.distance_m)}</dd></div>
+        <div><dt>{t("match.lot_price")}</dt><dd>{offer ? lotPrice(offer) : "—"}</dd></div>
+        <div><dt>{t("match.pickup_until")}</dt><dd>{date(offer?.available_until)}</dd></div>
+      </dl>
       <ul className="reasons">
         {match.reasons.map((r) => (
           <li key={r.code}>{reason(r)}</li>

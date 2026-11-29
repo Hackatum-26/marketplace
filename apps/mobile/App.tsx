@@ -1,9 +1,8 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Feather from "@expo/vector-icons/Feather";
-import { Inter_400Regular } from "@expo-google-fonts/inter/400Regular";
-import { Inter_500Medium } from "@expo-google-fonts/inter/500Medium";
-import { Inter_600SemiBold } from "@expo-google-fonts/inter/600SemiBold";
-import { Inter_700Bold } from "@expo-google-fonts/inter/700Bold";
+import { BarlowSemiCondensed_600SemiBold } from "@expo-google-fonts/barlow-semi-condensed/600SemiBold";
+import { SourceSans3_400Regular } from "@expo-google-fonts/source-sans-3/400Regular";
+import { SourceSans3_600SemiBold } from "@expo-google-fonts/source-sans-3/600SemiBold";
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from "expo-camera";
 import { randomUUID } from "expo-crypto";
 import { useFonts } from "expo-font";
@@ -13,6 +12,7 @@ import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react
 import {
   ActivityIndicator,
   BackHandler,
+  Image,
   Linking,
   Pressable,
   ScrollView,
@@ -63,16 +63,15 @@ function timestampFor(value: number) {
 
 export default function App() {
   const [fontsReady, fontError] = useFonts({
-    Inter_400Regular,
-    Inter_500Medium,
-    Inter_600SemiBold,
-    Inter_700Bold,
+    BarlowSemiCondensed_600SemiBold,
+    SourceSans3_400Regular,
+    SourceSans3_600SemiBold,
   });
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />
       <SafeAreaView style={s.safe}>
-        {fontsReady || fontError ? <Site /> : <ActivityIndicator style={s.loader} color={colors.green} />}
+        {fontsReady || fontError ? <Site /> : <ActivityIndicator style={s.loader} color={colors.accent} />}
       </SafeAreaView>
     </SafeAreaProvider>
   );
@@ -207,7 +206,7 @@ function Site() {
             <Text style={s.body}>{error}</Text>
             <Button title="Try again" icon="refresh-cw" onPress={() => void load()} />
           </>
-        ) : <ActivityIndicator color={colors.green} />}
+        ) : <ActivityIndicator color={colors.accent} />}
       </View>
     );
   }
@@ -226,7 +225,7 @@ function Site() {
               onPress={() => { setKind(choice); setValue(""); setError(""); }}
               style={[s.segment, kind === choice && s.segmentActive]}
             >
-              <Feather name={kinds[choice].icon} size={17} color={colors.green} />
+              <Feather name={kinds[choice].icon} size={17} color={colors.accent} />
               <Text style={s.segmentText}>{kinds[choice].label}</Text>
             </Pressable>
           ))}
@@ -352,11 +351,11 @@ function Site() {
     <Page>
       <View style={s.top}>
         <View style={s.brand}>
-          <View style={s.mark}><Feather name="layers" color={colors.white} size={18} /></View>
+          <Image source={require("./assets/masonry.png")} style={s.mark} accessible={false} />
           <Text style={s.brandText}>Doel Site</Text>
         </View>
         <View style={s.localPill}>
-          <Feather name={nearby.enabled ? "radio" : "smartphone"} size={14} color={colors.green} />
+          <Feather name={nearby.enabled ? "radio" : "smartphone"} size={14} color={colors.accent} />
           <Text style={s.localText}>{nearby.enabled ? `Nearby · ${nearby.crew.length}` : "On device"}</Text>
         </View>
       </View>
@@ -365,29 +364,22 @@ function Site() {
         <View style={s.location}><Feather name="map-pin" color={colors.muted} size={15} /><Text style={s.subheading}>Mumbai, India</Text></View>
       </View>
       <View style={s.inventory}>
-        <View style={s.inventoryTop}>
-          <Text style={s.inventoryLabel}>Bricks on site</Text>
-          <Feather name="box" color={colors.lime} size={21} />
-        </View>
-        <Text style={s.inventoryNumber}>{showNumber(onSite)}</Text>
+        <Text style={s.inventoryNumber}>
+          {remaining ? `${showNumber(remaining)} more bricks needed` : "All bricks on site"}
+        </Text>
+        <Text style={s.inventoryMeta}>{showNumber(onSite)} of {showNumber(TARGET_BRICKS)} on site</Text>
         <View
           accessible
           accessibilityRole="progressbar"
           accessibilityValue={{ min: 0, max: TARGET_BRICKS, now: Math.min(onSite, TARGET_BRICKS) }}
           style={s.progress}
         >
-          <View style={[s.progressFill, { width: `${percent * 100}%` }]} />
-        </View>
-        <View style={s.inventoryFoot}>
-          <Text style={s.inventoryMeta}>{showNumber(TARGET_BRICKS)} needed</Text>
-          <Text style={s.inventoryMeta}>{remaining ? `${showNumber(remaining)} short` : "Materials ready"}</Text>
+          <View style={[s.progressFill, !remaining && s.progressReady, { width: `${percent * 100}%` }]} />
         </View>
       </View>
       <View style={s.task}>
-        <View style={s.taskIcon}><Feather name="tool" color={colors.green} size={17} /></View>
         <View style={s.taskText}>
           <Text style={s.eventTitle}>Build masonry walls</Text>
-          <Text style={s.metadata}>{remaining ? "Waiting for bricks" : "All bricks are on site"}</Text>
         </View>
         <View style={[s.status, remaining ? s.blocked : s.ready]}>
           <Text style={[s.statusText, !remaining && s.readyText]}>{remaining ? "Blocked" : "Ready"}</Text>
@@ -408,15 +400,15 @@ function Site() {
             onPress={() => share(event)}
             style={({ pressed }) => [s.event, pressed && s.pressed]}
           >
-            <View style={s.eventIcon}><Feather name={kinds[event.kind].icon} size={18} color={colors.green} /></View>
+            <View style={s.eventIcon}><Feather name={kinds[event.kind].icon} size={18} color={colors.accent} /></View>
             <View style={s.eventCopy}>
               <Text style={s.eventTitle}>{titleFor(event)}</Text>
               <Text style={s.metadata}>{event.author} · {timestampFor(event.timestamp)}</Text>
             </View>
-            <Feather name="share-2" size={19} color={colors.green} />
+            <Feather name="share-2" size={19} color={colors.accent} />
           </Pressable>
         )) : (
-          <Text style={s.empty}>Deliveries, notes and task updates appear here. Tap an update to share it with the crew.</Text>
+          <Text style={s.empty}>No updates yet.</Text>
         )}
       </View>
     </Page>
@@ -430,7 +422,7 @@ function Page({ children }: { children: React.ReactNode }) {
 function Back({ onPress }: { onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel="Back to site" onPress={onPress} style={s.back}>
-      <Feather name="arrow-left" size={22} color={colors.green} />
+      <Feather name="arrow-left" size={22} color={colors.accent} />
     </Pressable>
   );
 }
@@ -438,7 +430,7 @@ function Back({ onPress }: { onPress: () => void }) {
 function Button({ title, icon, onPress, disabled, secondary, flexible }: {
   title: string; icon: Icon; onPress: () => void; disabled?: boolean; secondary?: boolean; flexible?: boolean;
 }) {
-  const color = secondary ? colors.green : colors.white;
+  const color = secondary ? colors.ink : colors.white;
   return (
     <Pressable
       accessibilityRole="button"
@@ -533,7 +525,7 @@ function Scanner({ onBack, onUpdate }: { onBack: () => void; onUpdate: (text: st
         </>
       ) : (
         <View style={s.permission}>
-          <Feather name="camera" color={colors.green} size={28} />
+          <Feather name="camera" color={colors.accent} size={28} />
           <Text style={s.body}>{permission && !permission.canAskAgain ? "Allow camera access in your device settings." : "Camera access is needed to read the code."}</Text>
           {permission && (
             <Button
