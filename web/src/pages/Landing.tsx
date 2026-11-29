@@ -54,9 +54,8 @@ export function LandingPage() {
       </main>
 
       <footer className="landing-foot">
-        <span>{t("landing.demo_prompt")}</span>
         <button className="link" disabled={busy} onClick={() => void demo()}>
-          {t("session.continue_demo")}
+          {t("landing.demo")}
         </button>
         {error && <p role="alert" className="err">{error}</p>}
       </footer>
