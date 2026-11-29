@@ -494,32 +494,28 @@ a.button.primary {
   padding: clamp(40px, 7vw, 110px) 0;
 }
 .hero h1 {
-  font-size: clamp(58px, 6.6vw, 100px);
-  line-height: 0.94;
+  font-size: clamp(48px, 5.5vw, 78px);
+  line-height: 1.01;
   letter-spacing: -0.035em;
-  max-width: 12ch;
+  max-width: 16ch;
+  text-wrap: balance;
 }
-.hero-lede { max-width: 37ch; font-size: 21px; margin: 24px 0; }
-.entry-actions, .landing-foot {
+.hero-lede { max-width: 43ch; font-size: 20px; margin: 24px 0; }
+.entry-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 16px 24px;
 }
 .entry-actions { margin-top: 32px; }
-.material-plate { margin: 0; overflow: hidden; }
-.material-plate img { display: block; width: 100%; height: auto; aspect-ratio: 4/3; object-fit: cover; }
-.material-plate figcaption {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 2px 12px;
-  padding: 14px 20px;
+.cover-photo {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: var(--card-radius);
 }
-.material-plate strong { font-size: 21px; }
-.material-plate span { font-size: 15px; color: var(--muted); }
-.landing-foot { padding: 18px 0; border-top: 1px solid var(--border); }
 .next-steps { padding-left: 20px; }
 @media (max-width: 700px) {
  .exchange-cover { grid-template-columns: 1fr; gap: 36px; }
@@ -589,7 +585,7 @@ a.button.primary {
 a { text-underline-offset: 0.18em; }
 button:hover:enabled, a.button:hover { border-color: var(--text); }
 button.primary:hover:enabled, a.button.primary:hover { background: #833524; }
-.card, .listing, .reserved-row, .row-button, .material-plate {
+.card, .listing, .reserved-row, .row-button {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--card-radius);
