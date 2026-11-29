@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 from app.config import CONTRACT_DIR
+from app.matching import fuel
 from app.normalise import MINOR_UNIT_EXPONENT
 
 
@@ -45,6 +46,9 @@ class DeliveryConfig:
     road_detour_factor: float
     round_trip: bool
     vehicles: tuple[Vehicle, ...]  # smallest first
+    # Where a live price comes from (app/matching/fuel.py): CollectAPI list
+    # and the country's name in it. None = static price only.
+    fuel_live: tuple[str, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -93,7 +97,28 @@ def delivery_config(country: str) -> DeliveryConfig | None:
         road_detour_factor=float(raw.get("road_detour_factor", 1.3)),
         round_trip=bool(raw.get("round_trip", True)),
         vehicles=vehicles,
+        fuel_live=(
+            (raw["fuel"]["live"]["list"], raw["fuel"]["live"]["country"])
+            if raw["fuel"].get("live")
+            else None
+        ),
     )
+
+
+def fuel_minor_per_litre(cfg: DeliveryConfig) -> float:
+    """Diesel price per litre in minor units: live when COLLECTAPI_KEY is set
+    and the price is plausible, else the static one from the config."""
+    prices = fuel.get_fuel_prices() if cfg.fuel_live else None
+    if prices is None:
+        return cfg.fuel_minor_per_litre
+    list_name, country = cfg.fuel_live
+    live = prices.minor_per_litre(
+        list_name=list_name,
+        country=country,
+        currency=cfg.currency,
+        static_minor=cfg.fuel_minor_per_litre,
+    )
+    return cfg.fuel_minor_per_litre if live is None else live
 
 
 @lru_cache
@@ -128,7 +153,7 @@ def estimate(
 
     one_way_km = distance_m / 1000 * (1.0 if by_road else cfg.road_detour_factor)
     km = one_way_km * (2 if cfg.round_trip else 1)
-    per_km = vehicle.litres_per_100km / 100 * cfg.fuel_minor_per_litre
+    per_km = vehicle.litres_per_100km / 100 * fuel_minor_per_litre(cfg)
     per_km += vehicle.other_cost_minor_per_km
     per_trip = vehicle.base_fee_minor + km * per_km
     return DeliveryEstimate(

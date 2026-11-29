@@ -4,7 +4,7 @@ Why things are the way they are: [03-decision-log.md](03-decision-log.md).
 
 Status: ✅ done and tested · 🟡 partial · ⬜ not started
 
-Test run: `cd backend && .venv/Scripts/python -m pytest -q` → **256 passed** (42 Postgres tests skip without `TEST_DATABASE_URL`), no
+Test run: `cd backend && .venv/Scripts/python -m pytest -q` → **271 passed** (42 Postgres tests skip without `TEST_DATABASE_URL`), no
 API key or database needed. `ruff check app tests` is clean.
 
 ## 0. B2 roadmap (README) — scorecard
@@ -276,6 +276,12 @@ ladder, max drive time, detour factor) and `contract/delivery/kg_per_unit.json`.
   candidates (cheapest 1, dearest 0); reason `delivery_estimate`.
 - **Budget stays on the goods price** (`max_price` is a price for material).
 
+**Live diesel** (`matching/fuel.py`): with `COLLECTAPI_KEY`, the fuel price
+comes from CollectAPI (`europeanCountries` for DE, `otherCountriesDiesel` for
+IN, set under `fuel.live` in the config), cached 12 h per list, 10 min
+cooldown after an error, last good value kept on a failed refresh, and
+ignored if outside 0.5–2× the static price. Otherwise the static price.
+
 Weights now: distance 0.30 · price 0.25 · expiry 0.18 · delivery 0.15 · batch 0.12.
 
 ### 3.11 Reverse matching — `scoring.match_offer` ✅ (decision D14)
@@ -313,7 +319,8 @@ match that would 409 and a reserved pair claims no share. 100 × 100 ≈ 1.5 s.
 | `test_embeddings.py` | 31 | vectors, suggestions incl. all 1.1.0 categories, synonyms + labels for every category |
 | `test_matching.py` | 39 | every constraint and signal, ranking, match ids, reason codes ↔ `en.json` |
 | `test_routing.py` | 25 | ORS client, cache, cooldown, road distance in the matcher |
-| `test_delivery.py` | 16 | estimate formula, vehicle choice, drive-time limit and signal, delivery signal |
+| `test_delivery.py` | 16 |
+| `test_fuel.py` | 15 | live diesel: both list formats, FX, cache, cooldown, stale value, plausibility, estimate | estimate formula, vehicle choice, drive-time limit and signal, delivery signal |
 | `test_validation.py` | 15 | every rule, cleaning, batch rejection in order, offer 422 |
 | `test_allocation.py` | 19 | reverse matching, lot combining, fairness, priority, no over-allocation, plan + reserve over HTTP |
 | `test_parser.py` | 32 | parsing, cleanup, retry, review flag, photos attached not parsed |
@@ -329,7 +336,7 @@ match that would 409 and a reserved pair claims no share. 100 × 100 ≈ 1.5 s.
 | Grade substitution (`Fe550` for `Fe500`) | B2 | Needs an "ordered" flag on enum attributes (contract change) |
 | Fixture dates | B2 | Offers expire Dec 2026 – Feb 2027; tests pin the clock, the live mock does not |
 | Weights untuned | B2 | 0.30 / 0.25 / 0.18 / 0.15 / 0.12 are reasoned, not fitted to data |
-| Static fuel prices and delivery rates | B2 | `contract/delivery/*.json`; a live diesel source (e.g. Tankerkönig for DE) only has to replace `price_minor_per_litre` |
+| Delivery rates static; fuel is national | B2 | Diesel is live from CollectAPI with `COLLECTAPI_KEY` (one national price per country, India's converted from USD at the static demo FX rates); vehicle fees and per-km costs in `contract/delivery/*.json` are still estimates |
 | `/v1/matches` (v1) still lists full quantities | B2 | The web charity page now shows `/plan` by default (v1 list behind "Show all"); Team A's app still uses v1 |
 | `/v1/matches` re-proposes a pair already reserved | B2 + Team A | After a partial reservation v1 returns that requirement × offer again as `proposed`, but the match id is per pair, so reserving it is a 409. `/plan` skips reserved pairs (`repo.reserved_pairs` → `allocate(exclude=…)`); v1 is frozen, so the web hides them. Team A's app should treat a 409 there as "already reserved" |
 | Translations other than English | later | Per the README, all locales are filled in one pass at the end |

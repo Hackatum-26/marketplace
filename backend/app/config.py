@@ -69,6 +69,11 @@ class Settings(BaseSettings):
     ors_profile: str = "driving-car"  # or driving-hgv for trucks
     ors_timeout_s: float = 5.0
 
+    # Live diesel price for pickup estimates (app/matching/fuel.py). The whole
+    # Authorization value CollectAPI issues, "apikey <token>". Blank = the
+    # static price in contract/delivery/{CC}.json.
+    collectapi_key: str = ""
+
     cors_origins: str = "http://localhost:3000,http://localhost:5173"
 
     @property

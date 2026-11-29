@@ -1,8 +1,8 @@
 {
   "country_code": "IN",
   "currency": "INR",
-  "_note": "Static estimates for the demo (B2, decision D13). Money in minor units (paise). Diesel prices are set per city; replace with a per-city table or live source later.",
-  "fuel": { "type": "diesel", "price_minor_per_litre": 9000 },
+  "_note": "Static estimates for the demo (B2, decision D13). Money in minor units (paise). price_minor_per_litre is the fallback; with COLLECTAPI_KEY the live national diesel price from fuel.live is used (app/matching/fuel.py). Prices vary by city.",
+  "fuel": { "type": "diesel", "price_minor_per_litre": 9000, "live": { "list": "otherCountriesDiesel", "country": "India" } },
   "max_drive_min": 90,
   "road_detour_factor": 1.4,
   "round_trip": true,
